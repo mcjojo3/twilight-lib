@@ -2,7 +2,6 @@ package mc.sayda.twilight_lib.mixin;
 
 import mc.sayda.twilight_lib.ModAttributes;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -35,17 +34,6 @@ public abstract class ArmorSlotMixin {
                 && this.getContainerSlot() <= 39) {
             Player player = inventory.player;
             if (player == null)
-                return;
-
-            EquipmentSlot equipmentSlot = switch (this.getContainerSlot()) {
-                case 39 -> EquipmentSlot.HEAD;
-                case 38 -> EquipmentSlot.CHEST;
-                case 37 -> EquipmentSlot.LEGS;
-                case 36 -> EquipmentSlot.FEET;
-                default -> null;
-            };
-
-            if (equipmentSlot == null)
                 return;
 
             AttributeInstance attributeInstance = switch (armorItem.getType()) {

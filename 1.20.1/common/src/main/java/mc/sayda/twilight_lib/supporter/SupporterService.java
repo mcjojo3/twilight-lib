@@ -23,13 +23,11 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
-/**
- * Service that fetches and caches supporter data from GitHub
- */
-
+/** Fetches supporters.json from GitHub and caches it. */
 public class SupporterService {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String SUPPORTERS_URL = "https://raw.githubusercontent.com/mcjojo3/twilight-database/main/supporters.json";
+    private static final Set<String> VALID_TIERS = Set.of("stone", "bronze", "silver", "gold", "platinum");
 
     private static final AtomicReference<Map<String, SupporterData>> supporterCache = new AtomicReference<>(
             new ConcurrentHashMap<>());
@@ -37,28 +35,24 @@ public class SupporterService {
     private static final AtomicReference<CompletableFuture<Void>> activeFetch = new AtomicReference<>(null);
 
     public static CompletableFuture<Void> fetchSupporters() {
-        // Check cache validity (convert minutes to milliseconds)
         long currentTime = System.currentTimeMillis();
-        long cacheDurationMinutes = 60; // Default fallback
+        long cacheDurationMinutes = 60;
         try {
             cacheDurationMinutes = TwilightConfig.SUPPORTER_CACHE_DURATION_MINUTES.get();
         } catch (IllegalStateException e) {
-            // Config not loaded yet
+            // config not loaded yet, keep the default
         }
         long cacheDurationMs = cacheDurationMinutes * 60L * 1000L;
 
-        // Return current fetch if valid OR return existing in-progress fetch
         if (currentTime - lastFetchTime < cacheDurationMs && !supporterCache.get().isEmpty()) {
             return CompletableFuture.completedFuture(null);
         }
 
-        // Atomic Check-and-Return existing future
         CompletableFuture<Void> currentFetch = activeFetch.get();
         if (currentFetch != null && !currentFetch.isDone()) {
             return currentFetch;
         }
 
-        // Start new fetch
         CompletableFuture<Void> nextFetch = CompletableFuture.runAsync(() -> {
             try {
                 boolean primarySuccess = false;
@@ -83,12 +77,11 @@ public class SupporterService {
                     }
                 }
             } finally {
-                activeFetch.set(null); // Clear active future when done
+                activeFetch.set(null);
             }
         });
 
-        // Try to set it as the active fetch. If someone else beat us to it, return
-        // theirs.
+        // Another thread may have started a fetch in the meantime
         if (activeFetch.compareAndSet(null, nextFetch)) {
             return nextFetch;
         } else {
@@ -98,13 +91,13 @@ public class SupporterService {
 
     /** Fetches supporters from a URL, with retries. Returns true on success. */
     private static boolean fetchFromUrlWithRetries(String urlString) {
-        int maxRetries = 3; // Default fallback
-        int retryDelay = 2000; // Default fallback
+        int maxRetries = 3;
+        int retryDelay = 2000;
         try {
             maxRetries = TwilightConfig.SUPPORTER_FETCH_MAX_RETRIES.get();
             retryDelay = TwilightConfig.SUPPORTER_FETCH_RETRY_DELAY_MS.get();
         } catch (IllegalStateException e) {
-            // Config not loaded yet, use defaults
+            // config not loaded yet, keep the defaults
         }
 
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
@@ -138,14 +131,13 @@ public class SupporterService {
             URL url = URI.create(urlString).toURL();
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            // Use defaults if config not yet loaded
-            int connectTimeout = 5000; // Default fallback
-            int readTimeout = 5000; // Default fallback
+            int connectTimeout = 5000;
+            int readTimeout = 5000;
             try {
                 connectTimeout = TwilightConfig.SUPPORTER_CONNECT_TIMEOUT_MS.get();
                 readTimeout = TwilightConfig.SUPPORTER_READ_TIMEOUT_MS.get();
             } catch (IllegalStateException e) {
-                // Config not loaded yet, use defaults
+                // config not loaded yet, keep the defaults
             }
             conn.setConnectTimeout(connectTimeout);
             conn.setReadTimeout(readTimeout);
@@ -153,7 +145,6 @@ public class SupporterService {
 
             int responseCode = conn.getResponseCode();
             if (responseCode == 200) {
-                // Optimized: Parse directly from stream to save memory
                 try (InputStreamReader isr = new InputStreamReader(conn.getInputStream())) {
                     parseSupportersJsonFromReader(isr);
                     return true;
@@ -183,14 +174,12 @@ public class SupporterService {
             Gson gson = new Gson();
             JsonObject root = gson.fromJson(reader, JsonObject.class);
 
-            // Validate root object exists
             if (root == null) {
                 LOGGER.error(
                         "Is this the best physical representation you can manifest? JSON parsing returned null root object");
                 return;
             }
 
-            // Validate supporters array exists
             if (!root.has("supporters")) {
                 LOGGER.error(
                         "Is this the best physical representation you can manifest? JSON missing 'supporters' array");
@@ -198,30 +187,26 @@ public class SupporterService {
             }
 
             JsonArray supporters = root.getAsJsonArray("supporters");
-            if (supporters == null) {
-                LOGGER.error("Is this the best physical representation you can manifest? 'supporters' array is null");
-                return;
+
+            // Cap the list so a broken or hostile file can't eat all the memory
+            int maxSupporters = 100000;
+            try {
+                maxSupporters = TwilightConfig.MAX_SUPPORTERS.get();
+            } catch (IllegalStateException ex) {
+                // config not loaded yet, keep the default
             }
 
             for (JsonElement element : supporters) {
                 try {
-                    // Safety check: prevent unbounded cache growth from malicious/corrupted JSON
-                    int maxSupporters = 100000; // Default fallback
-                    try {
-                        maxSupporters = TwilightConfig.MAX_SUPPORTERS.get();
-                    } catch (IllegalStateException ex) {
-                        // Config not loaded yet, use default
-                    }
                     if (newCache.size() >= maxSupporters) {
                         LOGGER.error(
                                 "Or, what. Supporter list exceeds maximum size of {}. Truncating remaining entries to prevent memory exhaustion.",
                                 maxSupporters);
-                        break; // Stop parsing, use what we have
+                        break;
                     }
 
                     JsonObject supporter = element.getAsJsonObject();
 
-                    // Validate UUID field exists and is not null
                     if (!supporter.has("uuid") || supporter.get("uuid").isJsonNull()) {
                         LOGGER.warn(
                                 "Is this the best physical representation you can manifest? Skipping supporter entry without UUID");
@@ -230,7 +215,6 @@ public class SupporterService {
 
                     String uuid = validateJsonString(supporter.get("uuid").getAsString(), "uuid");
 
-                    // Validate UUID format
                     try {
                         UUID.fromString(uuid);
                     } catch (IllegalArgumentException e) {
@@ -244,22 +228,16 @@ public class SupporterService {
                             ? validateJsonString(supporter.get("name").getAsString(), "name")
                             : "Unknown";
 
-                    // Tier: null or "none" = not a supporter, but can still have manual cosmetics
+                    // No tier (or "none") still allows manual cosmetics
                     String tier = supporter.has("tier")
                             ? validateJsonString(supporter.get("tier").getAsString(), "tier")
                             : null;
 
-                    // Validate tier against known tiers
-                    if (tier != null && !tier.equals("none")) {
-                        Set<String> VALID_TIERS = Set.of("stone", "bronze", "silver", "gold", "platinum");
-                        if (!VALID_TIERS.contains(tier.toLowerCase())) {
-                            LOGGER.warn("Or, what. Unknown supporter tier '{}' for {}. Treating as no tier.", tier,
-                                    name);
-                            tier = null;
-                        }
+                    if (tier != null && !tier.equals("none") && !VALID_TIERS.contains(tier.toLowerCase())) {
+                        LOGGER.warn("Or, what. Unknown supporter tier '{}' for {}. Treating as no tier.", tier, name);
+                        tier = null;
                     }
 
-                    // Parse manual cosmetic overrides (optional field)
                     Set<String> manualTrails = new HashSet<>();
                     Set<String> manualAddons = new HashSet<>();
                     Set<String> manualEffects = new HashSet<>();
@@ -280,14 +258,12 @@ public class SupporterService {
                     SupporterData data = new SupporterData(uuid, name, tier, manualTrails, manualAddons, manualEffects);
                     newCache.put(uuid, data);
                 } catch (Exception entryError) {
-                    // Skip malformed entries but continue parsing others
                     LOGGER.warn("Or, what. Skipping malformed supporter entry: {}",
                             entryError.getMessage());
                 }
             }
 
-            // Only update cache if we successfully parsed at least some data
-            // Atomic replacement to avoid race conditions
+            // An empty result is more likely a bad file than everyone leaving, so keep the old cache
             if (!newCache.isEmpty()) {
                 supporterCache.set(newCache);
             } else {
@@ -295,19 +271,17 @@ public class SupporterService {
                         "Wait... they aren't coming back? Parsed JSON contained no valid supporter entries - keeping old cache");
             }
         } catch (Exception e) {
-            // Fatal JSON parsing error - keep old cache intact
-            LOGGER.error("How did I?! Uuuughh! Fatal error parsing supporters JSON - keeping old cache", e);
+            LOGGER.error("How did I?! Uuuughh! Fatal error parsing supporters JSON, keeping old cache", e);
         }
     }
 
-    /**
-     * Validate and extract string from JSON with length check
-     */
+    /** Returns the value, or throws if it's longer than the configured limit. */
     private static String validateJsonString(String value, String fieldName) {
         int maxLength = 1000;
         try {
             maxLength = TwilightConfig.MAX_JSON_FIELD_LENGTH.get();
-        } catch (Exception e) {
+        } catch (Exception ignored) {
+            // config not loaded yet, keep the default
         }
 
         if (value != null && value.length() > maxLength) {
@@ -317,22 +291,19 @@ public class SupporterService {
         return value;
     }
 
-    /**
-     * Helper to convert JsonArray to Set<String>
-     */
     private static Set<String> jsonArrayToSet(JsonArray array) {
         Set<String> set = new HashSet<>();
         if (array != null) {
-            // Validate array size to prevent memory exhaustion
             int maxSize = 500;
             try {
                 maxSize = TwilightConfig.MAX_COSMETIC_LIST_SIZE.get();
-            } catch (Exception e) {
+            } catch (Exception ignored) {
+                // config not loaded yet, keep the default
             }
 
             if (array.size() > maxSize) {
                 LOGGER.error("Or, what. Cosmetic array too large: {} items (max {})", array.size(), maxSize);
-                return set; // Return empty set
+                return set;
             }
             for (JsonElement element : array) {
                 String value = element.getAsString();
@@ -342,30 +313,21 @@ public class SupporterService {
         return set;
     }
 
-    /**
-     * Check if a player UUID is a supporter
-     */
+    /** Whether the UUID is in the supporter list (with or without an active tier). */
     public static boolean isSupporter(String uuid) {
         return supporterCache.get().containsKey(uuid);
     }
 
-    /**
-     * Get supporter data by UUID
-     */
     public static Optional<SupporterData> getSupporterData(String uuid) {
         return Optional.ofNullable(supporterCache.get().get(uuid));
     }
 
-    /**
-     * Get all supporters (for debugging/admin commands)
-     */
+    /** A snapshot of every supporter, for admin commands. */
     public static Collection<SupporterData> getAllSupporters() {
         return new ArrayList<>(supporterCache.get().values());
     }
 
-    /**
-     * Force refresh the supporter cache
-     */
+    /** Refetches even if the cache is still fresh. */
     public static CompletableFuture<Void> forceRefresh() {
         lastFetchTime = 0;
         return fetchSupporters();

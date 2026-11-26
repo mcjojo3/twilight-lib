@@ -22,5 +22,4 @@ public class NeoForgeEventHandler {
             TwilightLib.onPlayerRespawn(player);
         }
     }
-
 }

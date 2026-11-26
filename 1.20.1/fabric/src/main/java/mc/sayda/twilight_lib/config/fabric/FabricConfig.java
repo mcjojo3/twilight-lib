@@ -33,18 +33,14 @@ public class FabricConfig {
             save(data);
         }
 
-        // Clamp divisor fields to prevent division-by-zero (mirrors Forge min=1
-        // bounds)
+        // These are used as divisors, so keep them at 1 or more like the Forge config does
         data.performance.trail_update_frequency = Math.max(1, data.performance.trail_update_frequency);
         data.network_and_caching.morph_cache_cleanup_interval_ticks = Math.max(1,
                 data.network_and_caching.morph_cache_cleanup_interval_ticks);
         data.network_and_caching.login_sync_delay_ticks = Math.max(1,
                 data.network_and_caching.login_sync_delay_ticks);
 
-        // Clamp to a safe minimum: a value <= 0 makes TintTextureCompositor's LRU
-        // evict every entry immediately after insertion, forcing a full recomposite
-        // (NativeImage decode + per-pixel blend + GPU upload) on every single
-        // getOrCreate() call for a tinted addon/fox instead of hitting the cache.
+        // A size of 0 would evict every tinted texture right after building it
         data.performance.max_tint_texture_cache_size = Math.max(1, data.performance.max_tint_texture_cache_size);
 
         apply(data);

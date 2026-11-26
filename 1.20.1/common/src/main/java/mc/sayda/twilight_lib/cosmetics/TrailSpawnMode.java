@@ -1,9 +1,6 @@
 package mc.sayda.twilight_lib.cosmetics;
 
-/**
- * Defines how trail particles should spawn for different trail types.
- * This allows fine-grained control over particle behavior.
- */
+/** When a trail spawns its particles. */
 public enum TrailSpawnMode {
     /** Spawns around the player while moving, in the air or on the ground. */
     MOVEMENT,

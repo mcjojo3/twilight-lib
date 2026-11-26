@@ -2,9 +2,12 @@ package mc.sayda.twilight_lib.network;
 
 import com.mojang.logging.LogUtils;
 import dev.architectury.networking.NetworkManager;
-import mc.sayda.twilight_lib.capabilities.IMorph;
+import dev.architectury.platform.Platform;
+import dev.architectury.utils.GameInstance;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
+import mc.sayda.twilight_lib.capabilities.IMorph;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
@@ -20,9 +23,8 @@ public class NetworkHandler {
             (player, pkt) -> NetworkManager.sendToPlayer(player, pkt);
 
     public static void register() {
-        // On Fabric, native Fabric networking APIs handle registration (TwilightLibFabric/TwilightLibFabricClient).
-        // Architectury 13.0.8 has bugs in both registerReceiver and sendToPlayer on Fabric.
-        if (!dev.architectury.platform.Platform.isFabric()) {
+        // Fabric registers natively in TwilightLibFabricClient, since Architectury 13.0.8's receivers are broken there
+        if (!Platform.isFabric()) {
             registerReceivers();
         }
         LOGGER.info("What's your name? Network payloads registered.");
@@ -41,17 +43,29 @@ public class NetworkHandler {
                 SyncModelVariantPacket.STREAM_CODEC, SyncModelVariantPacket::handle);
     }
 
-    public static void sendMorphToAll(SyncMorphPacket pkt) {
+    private static void sendSafely(ServerPlayer player, CustomPacketPayload pkt) {
         try {
-            var server = dev.architectury.utils.GameInstance.getServer();
+            PLATFORM_SEND_TO_PLAYER.accept(player, pkt);
+        } catch (Exception e) {
+            LOGGER.warn("How did I?! Uuuughh! Failed to send {} to {}", pkt.type().id(), player.getGameProfile().getName(), e);
+        }
+    }
+
+    private static void sendToAll(CustomPacketPayload pkt) {
+        try {
+            MinecraftServer server = GameInstance.getServer();
             if (server != null) {
-                for (var sp : server.getPlayerList().getPlayers()) {
+                for (ServerPlayer sp : server.getPlayerList().getPlayers()) {
                     PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
                 }
             }
         } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Failed to send morph packet to all players", e);
+            LOGGER.error("How did I?! Uuuughh! Failed to send {} to all players", pkt.type().id(), e);
         }
+    }
+
+    public static void sendMorphToAll(SyncMorphPacket pkt) {
+        sendToAll(pkt);
     }
 
     public static void sendToPlayer(Player player, SyncMorphPacket pkt) {
@@ -72,9 +86,6 @@ public class NetworkHandler {
         }
         LOGGER.debug("We are going to be best friends! Syncing all morphs to {}", recipient.getGameProfile().getName());
         for (Player p : recipient.level().players()) {
-            if (p.level() == null) {
-                continue;
-            }
             IMorph morph = DataUtils.getMorphData(p);
             if (morph != null) {
                 morph.getEntityType().ifPresent(rl -> sendToPlayer(recipient,
@@ -84,21 +95,12 @@ public class NetworkHandler {
     }
 
     public static void sendAddonsToAll(SyncAddonsPacket pkt) {
-        try {
-            var server = dev.architectury.utils.GameInstance.getServer();
-            if (server != null) {
-                for (var sp : server.getPlayerList().getPlayers()) {
-                    PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Failed to send addons packet", e);
-        }
+        sendToAll(pkt);
     }
 
     public static void sendAddonsToPlayer(Player player, SyncAddonsPacket pkt) {
         if (player instanceof ServerPlayer sp) {
-            PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
+            sendSafely(sp, pkt);
         }
     }
 
@@ -118,21 +120,12 @@ public class NetworkHandler {
     }
 
     public static void sendTrailsToAll(SyncTrailsPacket pkt) {
-        try {
-            var server = dev.architectury.utils.GameInstance.getServer();
-            if (server != null) {
-                for (var sp : server.getPlayerList().getPlayers()) {
-                    PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Failed to send trails packet", e);
-        }
+        sendToAll(pkt);
     }
 
     public static void sendTrailsToPlayer(Player player, SyncTrailsPacket pkt) {
         if (player instanceof ServerPlayer sp) {
-            PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
+            sendSafely(sp, pkt);
         }
     }
 
@@ -150,21 +143,12 @@ public class NetworkHandler {
     }
 
     public static void sendEffectsToAll(SyncEffectsPacket pkt) {
-        try {
-            var server = dev.architectury.utils.GameInstance.getServer();
-            if (server != null) {
-                for (var sp : server.getPlayerList().getPlayers()) {
-                    PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Failed to send effects packet", e);
-        }
+        sendToAll(pkt);
     }
 
     public static void sendEffectsToPlayer(Player player, SyncEffectsPacket pkt) {
         if (player instanceof ServerPlayer sp) {
-            PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
+            sendSafely(sp, pkt);
         }
     }
 
@@ -183,21 +167,12 @@ public class NetworkHandler {
     }
 
     public static void sendModelVariantToAll(SyncModelVariantPacket pkt) {
-        try {
-            var server = dev.architectury.utils.GameInstance.getServer();
-            if (server != null) {
-                for (var sp : server.getPlayerList().getPlayers()) {
-                    PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
-                }
-            }
-        } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Failed to send model variant packet", e);
-        }
+        sendToAll(pkt);
     }
 
     public static void sendModelVariantToPlayer(Player player, SyncModelVariantPacket pkt) {
         if (player instanceof ServerPlayer sp) {
-            PLATFORM_SEND_TO_PLAYER.accept(sp, pkt);
+            sendSafely(sp, pkt);
         }
     }
 

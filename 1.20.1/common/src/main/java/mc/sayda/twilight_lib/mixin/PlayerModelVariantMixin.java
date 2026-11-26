@@ -1,5 +1,6 @@
 package mc.sayda.twilight_lib.mixin;
 
+import mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
 import mc.sayda.twilight_lib.client.ClientModelVariantCache;
 import net.minecraft.client.Minecraft;
@@ -20,16 +21,15 @@ public class PlayerModelVariantMixin {
         PlayerInfo playerInfo = (PlayerInfo) (Object) this;
         UUID playerUUID = playerInfo.getProfile().getId();
 
-        // 1. Check client-side cache first
         ResourceLocation cachedVariantId = ClientModelVariantCache.getModelVariant(playerUUID);
         if (cachedVariantId != null) {
-            mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry.getInstance()
+            IModelVariantRegistry.getInstance()
                     .get(cachedVariantId)
                     .ifPresent(m -> cir.setReturnValue(m.isSlim() ? "slim" : "default"));
             return;
         }
 
-        // 2. Fallback to capability
+        // Nothing synced yet, so fall back to the local player's own data
         Minecraft minecraftInstance = Minecraft.getInstance();
         if (minecraftInstance.player != null && minecraftInstance.player.getUUID().equals(playerUUID)) {
             var modelVariantData = DataUtils.getModelVariantData(minecraftInstance.player);

@@ -9,9 +9,10 @@ import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public enum TrailType {
-    // Standard movement trails (spawn when moving, work in air and on ground)
+    // Hearts have no fixed particle, they use the supporter's tier
     HEARTS("hearts", () -> null, 2, TrailSpawnMode.MOVEMENT, Set.of()),
     RATVENOM("ratvenom", ModParticles.RATVENOM::get, 3, TrailSpawnMode.MOVEMENT, Set.of()),
     SPARKLES("sparkles", () -> ParticleTypes.WAX_ON, 3, TrailSpawnMode.MOVEMENT, Set.of()),
@@ -23,28 +24,24 @@ public enum TrailType {
     BUBBLES("bubbles", () -> ParticleTypes.BUBBLE_POP, 4, TrailSpawnMode.MOVEMENT, Set.of()),
     HONEY("honey", ModParticles.SILENT_HONEY::get, 2, TrailSpawnMode.MOVEMENT, Set.of()),
 
-    // Footprint trails (spawn on ground only, alternating left/right)
     WOLF_PRINTS("wolf_prints", ModParticles.WOLF_PRINT::get, 1, TrailSpawnMode.FOOTPRINT, Set.of());
 
     private final String id;
-    private final java.util.function.Supplier<ParticleOptions> particleType; // Supplier to prevent early init issues
+    private final Supplier<ParticleOptions> particleType; // lazy, the particle registry isn't ready yet
     private final int particleCount;
-    private final TrailSpawnMode spawnMode; // How this trail spawns (movement, footprint, continuous, grounded)
+    private final TrailSpawnMode spawnMode;
     private final Set<String> modTags; // Required mod IDs (empty = always load)
 
-    // Cached ID-to-TrailType lookup map for O(1) performance instead of O(n)
     private static final Map<String, TrailType> ID_CACHE = new HashMap<>();
 
     static {
+        // Availability is checked later through isAvailable(), since config may not be loaded yet
         for (TrailType type : values()) {
-            // Register all trails - availability is checked via isAvailable() when needed
-            // This prevents early initialization issues where config isn't loaded yet
             ID_CACHE.put(type.id, type);
         }
     }
 
-    TrailType(String id, java.util.function.Supplier<ParticleOptions> particleType, int particleCount,
-            TrailSpawnMode spawnMode,
+    TrailType(String id, Supplier<ParticleOptions> particleType, int particleCount, TrailSpawnMode spawnMode,
             Set<String> modTags) {
         this.id = id;
         this.particleType = particleType;
@@ -68,7 +65,7 @@ public enum TrailType {
     }
 
     public boolean isTierBased() {
-        return particleType == null || particleType.get() == null;
+        return particleType.get() == null;
     }
 
     /** When and how particles spawn. */
@@ -86,28 +83,20 @@ public enum TrailType {
         return spawnMode == TrailSpawnMode.FOOTPRINT;
     }
 
-    /**
-     * Get the mod tags for this trail.
-     * 
-     * @return Set of required mod IDs (empty = always available)
-     */
+    /** Mod ids this trail needs; empty means it's always available. */
     public Set<String> getModTags() {
         return modTags;
     }
 
-    /**
-     * Check if this trail is available based on loaded mods.
-     * 
-     * @return true if this trail should be accessible
-     */
+    /** Whether the mods this trail needs are loaded. */
     public boolean isAvailable() {
         return ModRequirement.shouldLoad(modTags);
     }
 
-    /** Finds a trail by id, or null if it doesn't exist or its mods aren't loaded. */
+    /** Finds a trail by id (optionally namespaced), or null if there is none. */
     @Nullable
     public static TrailType fromId(String id) {
-        // Alias for backwards compatibility
+        // Old id
         if ("wolf_paw".equals(id)) {
             return WOLF_PRINTS;
         }

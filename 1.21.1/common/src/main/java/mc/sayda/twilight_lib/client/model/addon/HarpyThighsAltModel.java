@@ -9,8 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Harpy thighs alt addon - upper leg thighs only (alternate style).
- * Split from harpy_legs_alt model.
+ * Feathered thighs only, split out of the harpy_legs_alt model.
  * Made with Blockbench 5.0.4
  */
 public class HarpyThighsAltModel<T extends Entity> extends BaseAddonModel<T> {
@@ -28,8 +27,9 @@ public class HarpyThighsAltModel<T extends Entity> extends BaseAddonModel<T> {
         MeshDefinition meshdefinition = new MeshDefinition();
         PartDefinition partdefinition = meshdefinition.getRoot();
 
-        PartDefinition RightLeg = partdefinition.addOrReplaceChild("RightLeg", CubeListBuilder.create().texOffs(0, 0)
-                .addBox(-2.6F, -2.0F, -1.75F, 4.0F, 7.0F, 4.0F, new CubeDeformation(0.0F)),
+        PartDefinition RightLeg = partdefinition.addOrReplaceChild("RightLeg",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.6F, -2.0F, -1.75F, 4.0F, 7.0F, 4.0F,
+                        new CubeDeformation(0.0F)),
                 PartPose.offset(-1.9F, 6.0F, 0.0F));
 
         RightLeg.addOrReplaceChild("RightThigh_r1",
@@ -56,17 +56,11 @@ public class HarpyThighsAltModel<T extends Entity> extends BaseAddonModel<T> {
                         new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(2.0F, 9.0F, 2.0F, 2.2516F, 0.7171F, -0.0915F));
 
-        Body.addOrReplaceChild("Body_r3", CubeListBuilder.create().texOffs(-6, 37).addBox(-2.0F, 0.0F, -6.0F, 4.0F,
-                0.0F, 6.0F, new CubeDeformation(0.0F)),
+        Body.addOrReplaceChild("Body_r3",
+                CubeListBuilder.create().texOffs(-6, 37).addBox(-2.0F, 0.0F, -6.0F, 4.0F, 0.0F, 6.0F,
+                        new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(0.0F, 9.0F, 2.0F, 2.7053F, 0.0F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);
-    }
-
-    @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
-            float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        // Legs are synced with player movement automatically via PlayerAddonLayer
     }
 }

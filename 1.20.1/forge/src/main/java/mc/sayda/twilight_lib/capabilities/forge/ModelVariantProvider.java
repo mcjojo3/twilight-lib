@@ -27,7 +27,7 @@ public class ModelVariantProvider implements ICapabilityProvider, INBTSerializab
     @Override
     public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
         if (cap == MODEL_VARIANT_CAP) {
-            // Recreate LazyOptional if it was invalidated (dimension change bug workaround)
+            // Hand out a fresh optional if the old one was invalidated, e.g. by a dimension change
             if (!optional.isPresent()) {
                 optional = LazyOptional.of(() -> modelVariant);
             }

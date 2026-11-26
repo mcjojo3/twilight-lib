@@ -1,6 +1,7 @@
 package mc.sayda.twilight_lib.particle;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import mc.sayda.twilight_lib.config.TwilightConfig;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
@@ -12,14 +13,6 @@ import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.Mth;
 
 public class WolfPrintParticle extends TextureSheetParticle {
-    // Pre-allocated vertices for rendering to avoid allocations every frame
-    // These define a unit quad in local space that will be transformed
-    private static final float[][] QUAD_OFFSETS = {
-            { -1.0f, -1.0f }, // back-left
-            { -1.0f, 1.0f }, // front-left
-            { 1.0f, 1.0f }, // front-right
-            { 1.0f, -1.0f } // back-right
-    };
 
     public static class Provider implements ParticleProvider<SimpleParticleType> {
         private final SpriteSet spriteSet;
@@ -34,25 +27,22 @@ public class WolfPrintParticle extends TextureSheetParticle {
         }
     }
 
-    private final float rotationYaw; // Store the yaw rotation for footprint direction
+    private final float rotationYaw;
 
     protected WolfPrintParticle(ClientLevel world, double x, double y, double z, double vx, double vy, double vz,
             SpriteSet spriteSet) {
         super(world, x, y, z);
         this.setSize(0.25f, 0.25f);
-        // Size is controlled by setSize() above
-        this.lifetime = mc.sayda.twilight_lib.config.TwilightConfig.FOOTPRINT_LIFETIME_TICKS.get();
-        this.gravity = 0.0f; // No gravity - stays on ground
-        this.hasPhysics = false; // No collision
+        this.lifetime = TwilightConfig.FOOTPRINT_LIFETIME_TICKS.get();
+        this.gravity = 0.0f;
+        this.hasPhysics = false;
 
-        // No movement - footprints stay in place
         this.xd = 0;
         this.yd = 0;
         this.zd = 0;
 
-        // Store rotation from velocity vector (direction player was moving)
-        // vx and vz represent the player's movement direction
-        // Subtract PI/2 to align texture top (north) with movement direction
+        // The spawn velocity is really the walking direction. The PI / 2 turns the
+        // top of the texture to face that way.
         this.rotationYaw = (float) (Math.atan2(vz, vx) - Math.PI / 2);
 
         this.pickSprite(spriteSet);
@@ -62,29 +52,23 @@ public class WolfPrintParticle extends TextureSheetParticle {
     public void tick() {
         super.tick();
 
-        // Fade out as it ages
+        // Fade out over the lifetime
         if (this.lifetime > 0) {
-            float ageRatio = (float) this.age / (float) this.lifetime;
-            this.alpha = 1.0f - ageRatio; // Gradually fade to transparent
+            this.alpha = 1.0f - (float) this.age / (float) this.lifetime;
         } else {
-            this.alpha = 0.0f; // Fully transparent if lifetime is 0
+            this.alpha = 0.0f;
         }
     }
 
+    // Drawn flat on the ground and turned to the walking direction, instead of billboarded
     @Override
     public void render(VertexConsumer buffer, Camera camera, float partialTicks) {
-        // Custom rendering to make footprint lay flat on ground (in XZ plane, not
-        // billboard)
-        float quadSize = this.getQuadSize(partialTicks);
+        float size = this.getQuadSize(partialTicks);
 
-        // Calculate world position
         float x = (float) (Mth.lerp(partialTicks, this.xo, this.x) - camera.getPosition().x);
-        float y = (float) (Mth.lerp(partialTicks, this.yo, this.y) - camera.getPosition().y); // Exactly on ground
+        float y = (float) (Mth.lerp(partialTicks, this.yo, this.y) - camera.getPosition().y);
         float z = (float) (Mth.lerp(partialTicks, this.zo, this.z) - camera.getPosition().z);
 
-        // Create corners for horizontal quad (laying on ground in XZ plane)
-        // The quad is horizontal (parallel to ground), rotated around Y axis to face
-        // movement direction
         float cos = (float) Math.cos(this.rotationYaw);
         float sin = (float) Math.sin(this.rotationYaw);
 
@@ -94,35 +78,16 @@ public class WolfPrintParticle extends TextureSheetParticle {
         float maxV = this.getV1();
         int light = this.getLightColor(partialTicks);
 
-        // Use pre-allocated offsets to calculate corner positions without allocations
-        // Transform each corner using rotation matrix and quadSize
-        // In 1.21.1, VertexConsumer API changed - vertex() now requires position as
-        // separate method
-        // Render quad with proper winding order
+        corner(buffer, x, y, z, cos, sin, -size, -size, minU, maxV, light);
+        corner(buffer, x, y, z, cos, sin, -size, size, minU, minV, light);
+        corner(buffer, x, y, z, cos, sin, size, size, maxU, minV, light);
+        corner(buffer, x, y, z, cos, sin, size, -size, maxU, maxV, light);
+    }
 
-        // Corner 0: back-left
-        float x0 = QUAD_OFFSETS[0][0] * quadSize;
-        float z0 = QUAD_OFFSETS[0][1] * quadSize;
-        buffer.vertex(x + (x0 * cos - z0 * sin), y, z + (x0 * sin + z0 * cos))
-                .uv(minU, maxV).color(this.rCol, this.gCol, this.bCol, this.alpha).uv2(light).endVertex();
-
-        // Corner 1: front-left
-        float x1 = QUAD_OFFSETS[1][0] * quadSize;
-        float z1 = QUAD_OFFSETS[1][1] * quadSize;
-        buffer.vertex(x + (x1 * cos - z1 * sin), y, z + (x1 * sin + z1 * cos))
-                .uv(minU, minV).color(this.rCol, this.gCol, this.bCol, this.alpha).uv2(light).endVertex();
-
-        // Corner 2: front-right
-        float x2 = QUAD_OFFSETS[2][0] * quadSize;
-        float z2 = QUAD_OFFSETS[2][1] * quadSize;
-        buffer.vertex(x + (x2 * cos - z2 * sin), y, z + (x2 * sin + z2 * cos))
-                .uv(maxU, minV).color(this.rCol, this.gCol, this.bCol, this.alpha).uv2(light).endVertex();
-
-        // Corner 3: back-right
-        float x3 = QUAD_OFFSETS[3][0] * quadSize;
-        float z3 = QUAD_OFFSETS[3][1] * quadSize;
-        buffer.vertex(x + (x3 * cos - z3 * sin), y, z + (x3 * sin + z3 * cos))
-                .uv(maxU, maxV).color(this.rCol, this.gCol, this.bCol, this.alpha).uv2(light).endVertex();
+    private void corner(VertexConsumer buffer, float x, float y, float z, float cos, float sin,
+            float offX, float offZ, float u, float v, int light) {
+        buffer.vertex(x + (offX * cos - offZ * sin), y, z + (offX * sin + offZ * cos))
+                .uv(u, v).color(this.rCol, this.gCol, this.bCol, this.alpha).uv2(light).endVertex();
     }
 
     @Override

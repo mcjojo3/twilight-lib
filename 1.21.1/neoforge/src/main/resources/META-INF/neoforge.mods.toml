@@ -33,5 +33,6 @@ side="BOTH"
 modId="architectury"
 type="required"
 versionRange="[${architectury_version},)"
-ordering="NONE"
+# Load after Architectury, its packet tables aren't safe to fill from two mods at once
+ordering="AFTER"
 side="BOTH"

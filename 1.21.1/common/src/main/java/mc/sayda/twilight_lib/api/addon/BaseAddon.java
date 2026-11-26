@@ -1,5 +1,6 @@
 package mc.sayda.twilight_lib.api.addon;
 
+import mc.sayda.twilight_lib.addon.BodyPart;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.resources.ResourceLocation;
@@ -7,11 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Set;
 import java.util.function.Supplier;
 
-import mc.sayda.twilight_lib.addon.BodyPart;
-
-/**
- * A base implementation of {@link IAddon} for convenience.
- */
+/** Stores the common {@link IAddon} properties so subclasses only need to create the model. */
 public abstract class BaseAddon implements IAddon {
     private final ResourceLocation id;
     private final AddonType type;

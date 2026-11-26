@@ -2,11 +2,8 @@ package mc.sayda.twilight_lib.capabilities.forge;
 
 import mc.sayda.twilight_lib.capabilities.IMorph;
 import mc.sayda.twilight_lib.capabilities.MorphData;
-
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
 import net.minecraftforge.common.capabilities.CapabilityToken;
@@ -15,7 +12,6 @@ import net.minecraftforge.common.util.LazyOptional;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.Optional;
 
 public class MorphProvider implements ICapabilitySerializable<CompoundTag> {
     public static final Capability<IMorph> MORPH_CAP = CapabilityManager.get(new CapabilityToken<>() {
@@ -28,7 +24,7 @@ public class MorphProvider implements ICapabilitySerializable<CompoundTag> {
     @Override
     public <T> LazyOptional<T> getCapability(@Nonnull Capability<T> cap, @Nullable Direction side) {
         if (cap == MORPH_CAP) {
-            // Recreate LazyOptional if it was invalidated (dimension change bug workaround)
+            // Hand out a fresh optional if the old one was invalidated, e.g. by a dimension change
             if (!optionalMorph.isPresent()) {
                 optionalMorph = LazyOptional.of(() -> morph);
             }

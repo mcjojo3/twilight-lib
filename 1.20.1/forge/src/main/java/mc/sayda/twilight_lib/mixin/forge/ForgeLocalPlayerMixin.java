@@ -13,8 +13,8 @@ public abstract class ForgeLocalPlayerMixin {
 
     @Redirect(method = "aiStep", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;canElytraFly(Lnet/minecraft/world/entity/LivingEntity;)Z", remap = false), require = 0)
     private boolean twilight$redirectCanElytraFly(ItemStack stack, LivingEntity entity) {
-        if (entity.getAttribute(ModAttributes.ELYTRA_FLIGHT.get()) != null &&
-                entity.getAttributeValue(ModAttributes.ELYTRA_FLIGHT.get()) > 0 && !entity.isInWater()) {
+        if (entity.getAttribute(ModAttributes.ELYTRA_FLIGHT.get()) != null
+                && entity.getAttributeValue(ModAttributes.ELYTRA_FLIGHT.get()) > 0 && !entity.isInWater()) {
             return true;
         }
         return stack.canElytraFly(entity);

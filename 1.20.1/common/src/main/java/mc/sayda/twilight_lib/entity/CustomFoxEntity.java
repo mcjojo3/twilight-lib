@@ -21,11 +21,7 @@ public class CustomFoxEntity extends Fox {
         return foxColor;
     }
 
-    /**
-     * Force the fox sleeping animation state for morphs.
-     * This bypasses the normal fox AI sleeping logic.
-     * The renderer will check isSleeping() which now returns forceSleeping.
-     */
+    /** Keeps the sleeping pose on for morphs, whatever the fox AI says. */
     public void setForceSleeping(boolean sleeping) {
         this.forceSleeping = sleeping;
     }
@@ -34,11 +30,7 @@ public class CustomFoxEntity extends Fox {
         return tint;
     }
 
-    /**
-     * Push the player's morph tint onto this proxy each frame. Read by
-     * {@link mc.sayda.twilight_lib.client.renderer.CustomFoxRenderer} to bake a
-     * masked-tint texture instead of the plain color-variant texture.
-     */
+    /** Set each frame from the player's morph tint; CustomFoxRenderer uses it for the masked texture. */
     public void setTint(int tint) {
         this.tint = tint & 0x00FFFFFF;
     }

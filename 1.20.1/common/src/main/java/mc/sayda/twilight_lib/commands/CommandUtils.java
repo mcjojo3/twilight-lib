@@ -4,10 +4,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
 
-/**
- * Utility methods for command handling.
- * Provides common command logic to avoid duplication across command classes.
- */
+/** Small helpers shared by the command classes. */
 public class CommandUtils {
 
     /** False when a player targets themselves, so they don't get the same message twice. */

@@ -1,30 +1,25 @@
 package mc.sayda.twilight_lib.neoforge;
 
 import mc.sayda.twilight_lib.TwilightLib;
-import mc.sayda.twilight_lib.particle.*;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
-
-import mc.sayda.twilight_lib.client.renderer.CustomFoxRenderer;
+import mc.sayda.twilight_lib.addon.AddonRegistry;
 import mc.sayda.twilight_lib.client.model.PlayerRigModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestArmorModel;
 import mc.sayda.twilight_lib.client.model.addon.MermaidTailModel;
-import mc.sayda.twilight_lib.addon.AddonRegistry;
+import mc.sayda.twilight_lib.client.renderer.CustomFoxRenderer;
 import mc.sayda.twilight_lib.entity.ModEntities;
+import mc.sayda.twilight_lib.particle.*;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.client.model.geom.ModelLayerLocation;
 
 @EventBusSubscriber(modid = TwilightLib.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class NeoForgeClientEvents {
-
-    @SubscribeEvent
-    public static void onClientSetup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent event) {
-        // TwilightLibClient.init() moved to mod constructor for earlier registration
-    }
 
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -46,7 +41,8 @@ public class NeoForgeClientEvents {
         event.registerLayerDefinition(ChestArmorModel.LAYER_LOCATION, ChestArmorModel::createBodyLayer);
         event.registerLayerDefinition(MermaidTailModel.ARMOR_LAYER_LOCATION, MermaidTailModel::createArmorLayer);
 
-        Set<net.minecraft.client.model.geom.ModelLayerLocation> registeredLayers = new HashSet<>();
+        // Several addons can share a layer, so register each one only once
+        Set<ModelLayerLocation> registeredLayers = new HashSet<>();
         AddonRegistry.getAllRegisteredAddons().forEach(addon -> {
             if (registeredLayers.add(addon.layerLocation())) {
                 event.registerLayerDefinition(addon.layerLocation(), addon.layerDefinitionSupplier());

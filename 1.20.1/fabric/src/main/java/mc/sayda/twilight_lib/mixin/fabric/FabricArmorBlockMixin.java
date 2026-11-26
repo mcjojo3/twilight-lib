@@ -11,11 +11,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * Fabric-side armor equip blocking.
- * Intercepts Player.setItemSlot before armor is placed into an equipment slot.
- * Covers drag-to-slot, hotbar-key-swap, and any other equip path on Fabric.
- */
+/** Blocks restricted armor at Player.setItemSlot, which every equip path on Fabric goes through. */
 @Mixin(Player.class)
 public class FabricArmorBlockMixin {
 

@@ -1,10 +1,11 @@
 package mc.sayda.twilight_lib.morph;
 
+import com.mojang.logging.LogUtils;
 import mc.sayda.twilight_lib.api.morph.IMorph;
 import mc.sayda.twilight_lib.api.morph.IMorphRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
 
 import java.util.Collection;
 import java.util.Map;
@@ -23,32 +24,31 @@ public class MorphRegistry implements IMorphRegistry {
         return INSTANCE;
     }
 
-    private final Map<ResourceLocation, IMorph> MORPHS = new ConcurrentHashMap<>();
-    private final Map<ResourceLocation, IMorph> VANILLA_CACHE = new ConcurrentHashMap<>();
+    private final Map<ResourceLocation, IMorph> morphs = new ConcurrentHashMap<>();
+    private final Map<ResourceLocation, IMorph> vanillaCache = new ConcurrentHashMap<>();
 
     @Override
     public void register(IMorph morph) {
         if (morph == null || morph.getId() == null) {
-            LOGGER.error(
-                    "Is this the best physical representation you can manifest? Cannot register null morph or morph with null ID");
+            LOGGER.error("Is this the best physical representation you can manifest? Cannot register null morph or morph with null ID");
             return;
         }
-        if (MORPHS.containsKey(morph.getId())) {
+        if (morphs.containsKey(morph.getId())) {
             LOGGER.warn("Or, what. Morph ID '{}' already registered, overwriting...", morph.getId());
         }
-        MORPHS.put(morph.getId(), morph);
+        morphs.put(morph.getId(), morph);
     }
 
     @Override
     public Optional<IMorph> get(ResourceLocation id) {
-        IMorph morph = MORPHS.get(id);
+        IMorph morph = morphs.get(id);
         if (morph != null) {
             return Optional.of(morph);
         }
 
-        // Check vanilla cache or create
-        return Optional.ofNullable(VANILLA_CACHE.computeIfAbsent(id, key -> {
-            if (net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(key)) {
+        // Any entity type works as a morph, wrapped on first use
+        return Optional.ofNullable(vanillaCache.computeIfAbsent(id, key -> {
+            if (BuiltInRegistries.ENTITY_TYPE.containsKey(key)) {
                 return new VanillaMorph(key);
             }
             return null;
@@ -57,11 +57,11 @@ public class MorphRegistry implements IMorphRegistry {
 
     @Override
     public Collection<IMorph> getAll() {
-        return MORPHS.values();
+        return morphs.values();
     }
 
     @Override
     public boolean contains(ResourceLocation id) {
-        return MORPHS.containsKey(id) || net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+        return morphs.containsKey(id) || BuiltInRegistries.ENTITY_TYPE.containsKey(id);
     }
 }

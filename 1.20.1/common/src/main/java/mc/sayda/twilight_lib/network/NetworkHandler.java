@@ -2,65 +2,63 @@ package mc.sayda.twilight_lib.network;
 
 import com.mojang.logging.LogUtils;
 import dev.architectury.networking.NetworkManager;
-import mc.sayda.twilight_lib.capabilities.IMorph;
+import dev.architectury.utils.Env;
+import dev.architectury.utils.EnvExecutor;
+import dev.architectury.utils.GameInstance;
+import io.netty.buffer.Unpooled;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
+import mc.sayda.twilight_lib.capabilities.IMorph;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 public class NetworkHandler {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     public static void register() {
-        dev.architectury.utils.EnvExecutor.runInEnv(dev.architectury.utils.Env.CLIENT, () -> () -> {
-            // Register client-bound packets
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncMorphPacket.ID, (buf, context) -> {
-                var pkt = new SyncMorphPacket(buf);
-                pkt.handle(() -> context);
-            });
-
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncAddonsPacket.ID, (buf, context) -> {
-                var pkt = new SyncAddonsPacket(buf);
-                pkt.handle(() -> context);
-            });
-
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncTrailsPacket.ID, (buf, context) -> {
-                var pkt = new SyncTrailsPacket(buf);
-                pkt.handle(() -> context);
-            });
-
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncEffectsPacket.ID, (buf, context) -> {
-                var pkt = new SyncEffectsPacket(buf);
-                pkt.handle(() -> context);
-            });
-
-            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncModelVariantPacket.ID, (buf, context) -> {
-                var pkt = new SyncModelVariantPacket(buf);
-                pkt.handle(() -> context);
-            });
+        EnvExecutor.runInEnv(Env.CLIENT, () -> () -> {
+            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncMorphPacket.ID,
+                    (buf, context) -> new SyncMorphPacket(buf).handle(() -> context));
+            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncAddonsPacket.ID,
+                    (buf, context) -> new SyncAddonsPacket(buf).handle(() -> context));
+            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncTrailsPacket.ID,
+                    (buf, context) -> new SyncTrailsPacket(buf).handle(() -> context));
+            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncEffectsPacket.ID,
+                    (buf, context) -> new SyncEffectsPacket(buf).handle(() -> context));
+            NetworkManager.registerReceiver(NetworkManager.Side.S2C, SyncModelVariantPacket.ID,
+                    (buf, context) -> new SyncModelVariantPacket(buf).handle(() -> context));
         });
 
         LOGGER.info("What's your name? Network payloads registered.");
     }
 
-    public static void sendMorphToAll(SyncMorphPacket pkt) {
-        var server = dev.architectury.utils.GameInstance.getServer();
+    private static void send(ServerPlayer player, ResourceLocation id, Consumer<FriendlyByteBuf> encoder) {
+        try {
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            encoder.accept(buf);
+            NetworkManager.sendToPlayer(player, id, buf);
+        } catch (Exception e) {
+            LOGGER.warn("How did I?! Uuuughh! Failed to send {} to {}", id, player.getGameProfile().getName(), e);
+        }
+    }
+
+    private static void sendToAll(ResourceLocation id, Consumer<FriendlyByteBuf> encoder) {
+        MinecraftServer server = GameInstance.getServer();
         if (server != null) {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                send(player, SyncMorphPacket.ID, pkt::encode);
+                send(player, id, encoder);
             }
         }
     }
 
-    // Helper to avoid repetitive buffer creation
-    private static void send(ServerPlayer player, net.minecraft.resources.ResourceLocation id,
-            java.util.function.Consumer<net.minecraft.network.FriendlyByteBuf> encoder) {
-        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(
-                io.netty.buffer.Unpooled.buffer());
-        encoder.accept(buf);
-        NetworkManager.sendToPlayer(player, id, buf);
+    public static void sendMorphToAll(SyncMorphPacket pkt) {
+        sendToAll(SyncMorphPacket.ID, pkt::encode);
     }
 
     public static void sendToPlayer(Player player, SyncMorphPacket pkt) {
@@ -81,14 +79,8 @@ public class NetworkHandler {
         }
     }
 
-    // Repeat for other types... (omitted for brevity here, but I'll implement them)
     public static void sendAddonsToAll(SyncAddonsPacket pkt) {
-        var server = dev.architectury.utils.GameInstance.getServer();
-        if (server != null) {
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                send(player, SyncAddonsPacket.ID, pkt::encode);
-            }
-        }
+        sendToAll(SyncAddonsPacket.ID, pkt::encode);
     }
 
     public static void sendAddonsToPlayer(Player player, SyncAddonsPacket pkt) {
@@ -110,12 +102,7 @@ public class NetworkHandler {
     }
 
     public static void sendTrailsToAll(SyncTrailsPacket pkt) {
-        var server = dev.architectury.utils.GameInstance.getServer();
-        if (server != null) {
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                send(player, SyncTrailsPacket.ID, pkt::encode);
-            }
-        }
+        sendToAll(SyncTrailsPacket.ID, pkt::encode);
     }
 
     public static void sendTrailsToPlayer(Player player, SyncTrailsPacket pkt) {
@@ -136,12 +123,7 @@ public class NetworkHandler {
     }
 
     public static void sendEffectsToAll(SyncEffectsPacket pkt) {
-        var server = dev.architectury.utils.GameInstance.getServer();
-        if (server != null) {
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                send(player, SyncEffectsPacket.ID, pkt::encode);
-            }
-        }
+        sendToAll(SyncEffectsPacket.ID, pkt::encode);
     }
 
     public static void sendEffectsToPlayer(Player player, SyncEffectsPacket pkt) {
@@ -162,12 +144,7 @@ public class NetworkHandler {
     }
 
     public static void sendModelVariantToAll(SyncModelVariantPacket pkt) {
-        var server = dev.architectury.utils.GameInstance.getServer();
-        if (server != null) {
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                send(player, SyncModelVariantPacket.ID, pkt::encode);
-            }
-        }
+        sendToAll(SyncModelVariantPacket.ID, pkt::encode);
     }
 
     public static void sendModelVariantToPlayer(Player player, SyncModelVariantPacket pkt) {

@@ -5,8 +5,8 @@ import net.minecraft.client.model.geom.ModelPart;
 import java.util.Optional;
 
 /**
- * Interface for addon models to expose their body parts for syncing with player model.
- * Body parts return Optional to gracefully handle missing parts - most addons won't use all parts.
+ * Exposes an addon model's body parts so they can be synced with the player model.
+ * Most addons only define a few parts, so the rest stay empty.
  */
 public interface IAddonModel {
     default Optional<ModelPart> getHead() { return Optional.empty(); }

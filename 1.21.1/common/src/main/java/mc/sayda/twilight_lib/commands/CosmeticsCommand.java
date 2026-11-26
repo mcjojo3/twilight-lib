@@ -1,88 +1,78 @@
 package mc.sayda.twilight_lib.commands;
 
+import mc.sayda.twilight_lib.TwilightConstants;
+import mc.sayda.twilight_lib.addon.AddonRegistry;
+import mc.sayda.twilight_lib.capabilities.DataUtils;
+import mc.sayda.twilight_lib.capabilities.IAddons;
+import mc.sayda.twilight_lib.capabilities.IEffects;
+import mc.sayda.twilight_lib.capabilities.ITrails;
+import mc.sayda.twilight_lib.cosmetics.EffectType;
+import mc.sayda.twilight_lib.cosmetics.TrailType;
+import mc.sayda.twilight_lib.network.NetworkHandler;
+import mc.sayda.twilight_lib.network.SyncAddonsPacket;
+import mc.sayda.twilight_lib.network.SyncEffectsPacket;
+import mc.sayda.twilight_lib.network.SyncTrailsPacket;
+import mc.sayda.twilight_lib.supporter.SupporterData;
+import mc.sayda.twilight_lib.supporter.SupporterRegistry;
+import mc.sayda.twilight_lib.supporter.SupporterService;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import mc.sayda.twilight_lib.capabilities.DataUtils;
-import mc.sayda.twilight_lib.capabilities.ITrails;
-import mc.sayda.twilight_lib.capabilities.IAddons;
-import mc.sayda.twilight_lib.capabilities.IEffects;
-import mc.sayda.twilight_lib.addon.AddonRegistry;
-import mc.sayda.twilight_lib.cosmetics.EffectType;
-import mc.sayda.twilight_lib.cosmetics.ModRequirement;
-import mc.sayda.twilight_lib.cosmetics.TrailType;
-import mc.sayda.twilight_lib.supporter.SupporterData;
-import mc.sayda.twilight_lib.supporter.SupporterRegistry;
-import mc.sayda.twilight_lib.supporter.SupporterService;
-import mc.sayda.twilight_lib.TwilightConstants;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import mc.sayda.twilight_lib.network.NetworkHandler;
-import mc.sayda.twilight_lib.network.SyncAddonsPacket;
-import mc.sayda.twilight_lib.network.SyncEffectsPacket;
-import mc.sayda.twilight_lib.network.SyncTrailsPacket;
 
 import java.util.Collections;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Commands for managing cosmetic features
- * All cosmetics are supporter-exclusive and purely visual!
- * This command is Level 1 (accessible to all players)
- */
+/** Player-facing /cosmetics command for equipping the trails, addons and effects a player owns. */
 public class CosmeticsCommand {
+
+        private static final String[][] TIER_LABELS = {
+                        { "bronze", "🥉 Bronze: " },
+                        { "silver", "🥈 Silver: " },
+                        { "gold", "🥇 Gold: " },
+                        { "platinum", "💎 Platinum: " }
+        };
 
         private static final SuggestionProvider<CommandSourceStack> PLAYER_TRAILS_SUGGESTIONS = (context, builder) -> {
                 if (context.getSource().getEntity() instanceof ServerPlayer player) {
                         ITrails trails = DataUtils.getTrailsData(player);
                         if (trails != null) {
-                                Set<String> playerTrails = trails.getTrails();
-                                com.mojang.brigadier.suggestion.SuggestionsBuilder nonNullBuilder = java.util.Objects
-                                                .requireNonNull(builder, "builder");
-                                SharedSuggestionProvider.suggest(playerTrails.stream(), nonNullBuilder);
+                                SharedSuggestionProvider.suggest(trails.getTrails().stream(), builder);
                         }
                 }
                 return builder.buildFuture();
         };
 
-        // Suggestion provider that shows only addons the player has access to
         private static final SuggestionProvider<CommandSourceStack> PLAYER_ADDONS_SUGGESTIONS = (context, builder) -> {
                 if (context.getSource().getEntity() instanceof ServerPlayer player) {
                         IAddons addons = DataUtils.getAddonsData(player);
                         if (addons != null) {
-                                Set<String> playerAddons = addons.getAddons();
-                                com.mojang.brigadier.suggestion.SuggestionsBuilder nonNullBuilder = java.util.Objects
-                                                .requireNonNull(builder, "builder");
-                                SharedSuggestionProvider.suggest(playerAddons.stream(), nonNullBuilder);
+                                SharedSuggestionProvider.suggest(addons.getAddons().stream(), builder);
                         }
                 }
                 return builder.buildFuture();
         };
 
-        // Suggestion provider that shows only effects the player has access to
         private static final SuggestionProvider<CommandSourceStack> PLAYER_EFFECTS_SUGGESTIONS = (context, builder) -> {
                 if (context.getSource().getEntity() instanceof ServerPlayer player) {
                         IEffects effects = DataUtils.getEffectsData(player);
                         if (effects != null) {
-                                Set<String> playerEffects = effects.getEffects();
-                                com.mojang.brigadier.suggestion.SuggestionsBuilder nonNullBuilder = java.util.Objects
-                                                .requireNonNull(builder, "builder");
-                                SharedSuggestionProvider.suggest(playerEffects.stream(), nonNullBuilder);
+                                SharedSuggestionProvider.suggest(effects.getEffects().stream(), builder);
                         }
                 }
                 return builder.buildFuture();
         };
 
         public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
-
-                // Register all command aliases
                 for (String alias : new String[] { "cosmetics", "tlc", "tlcosmetics", "twilightlibcosmetics" }) {
                         dispatcher.register(Commands.literal(alias)
                                         .then(Commands.literal("trails")
@@ -142,7 +132,6 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with trails they own
                 if (!trails.hasTrail(trailId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't have access to that trail!")
                                         .withStyle(ChatFormatting.RED));
@@ -151,21 +140,15 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check if already active
                 if (trails.getActiveTrails().contains(trailId)) {
                         player.sendSystemMessage(Component.literal("⚠ Trail '" + trailId + "' is already equipped!")
                                         .withStyle(ChatFormatting.YELLOW));
                         return 0;
                 }
 
-                // Activate the trail (player action = non-persistent, cleared if trail removed
-                // from account)
+                // Player selection, so it gets dropped if the trail is revoked later
                 trails.setActiveTrail(trailId, true);
-
-                // Save to persistent NBT
                 DataUtils.getPersistentData(player).put(TwilightConstants.NBT_TRAILS, trails.serialize());
-
-                // Sync to all clients
                 NetworkHandler.sendTrailsToAll(new SyncTrailsPacket(player.getUUID(), trails.getActiveTrails()));
 
                 player.sendSystemMessage(Component.literal("Trail '" + trailId + "' equipped")
@@ -187,27 +170,20 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with trails they own
                 if (!trails.hasTrail(trailId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't have access to that trail!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Check if trail is active
                 if (!trails.getActiveTrails().contains(trailId)) {
                         player.sendSystemMessage(Component.literal("❌ Trail '" + trailId + "' is not equipped!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Deactivate the trail
                 trails.setActiveTrail(trailId, false);
-
-                // Save to persistent NBT
                 DataUtils.getPersistentData(player).put(TwilightConstants.NBT_TRAILS, trails.serialize());
-
-                // Sync to all clients
                 NetworkHandler.sendTrailsToAll(new SyncTrailsPacket(player.getUUID(), trails.getActiveTrails()));
 
                 player.sendSystemMessage(Component.literal("Trail '" + trailId + "' unequipped")
@@ -228,11 +204,8 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                Set<String> playerTrails = trails.getTrails();
-                Set<String> allSupporterTrails = SupporterRegistry.getAllSupporterTrails();
-
-                // Show ALL owned trails (including manual grants not in registry)
-                Set<String> supporterTrailsOwned = playerTrails;
+                // Everything owned, including manual grants that aren't in the registry
+                Set<String> ownedTrails = trails.getTrails();
 
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -241,7 +214,7 @@ public class CosmeticsCommand {
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
 
-                if (supporterTrailsOwned.isEmpty()) {
+                if (ownedTrails.isEmpty()) {
                         player.sendSystemMessage(Component.literal("  No supporter trails available yet!")
                                         .withStyle(ChatFormatting.GRAY));
                         player.sendSystemMessage(Component.literal(""));
@@ -250,7 +223,7 @@ public class CosmeticsCommand {
                 } else {
                         Set<String> activeTrails = trails.getActiveTrails();
 
-                        for (String trailId : supporterTrailsOwned) {
+                        for (String trailId : ownedTrails) {
                                 TrailType type = TrailType.fromId(trailId);
                                 if (type != null && !type.isAvailable())
                                         continue;
@@ -270,45 +243,10 @@ public class CosmeticsCommand {
                                                         .withStyle(ChatFormatting.GRAY));
                 }
 
-                // Show available supporter trails by tier (dynamic from SupporterRegistry)
                 player.sendSystemMessage(Component.literal(""));
                 player.sendSystemMessage(Component.literal("💜 Supporter Trail Tiers:")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
-
-                // For future expansion?
-                /*
-                 * Set<String> stoneTrails = SupporterRegistry.getTrailsForTier("stone");
-                 * if (!stoneTrails.isEmpty()) {
-                 * player.sendSystemMessage(Component.literal("🏅 Stone: " + String.join(", ",
-                 * stoneTrails))
-                 * .withStyle(ChatFormatting.GRAY));
-                 * }
-                 */
-
-                Set<String> bronzeTrails = SupporterRegistry.getTrailsForTier("bronze");
-                if (!bronzeTrails.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥉 Bronze: " + String.join(", ", bronzeTrails))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> silverTrails = SupporterRegistry.getTrailsForTier("silver");
-                if (!silverTrails.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥈 Silver: " + String.join(", ", silverTrails))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> goldTrails = SupporterRegistry.getTrailsForTier("gold");
-                if (!goldTrails.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥇 Gold: " + String.join(", ", goldTrails))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> platinumTrails = SupporterRegistry.getTrailsForTier("platinum");
-                if (!platinumTrails.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("💎 Platinum: " + String.join(", ", platinumTrails))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
+                sendTierList(player, SupporterRegistry::getTrailsForTier);
                 player.sendSystemMessage(Component.literal(""));
 
                 return 1;
@@ -326,11 +264,8 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                Set<String> playerAddons = addons.getAddons();
+                Set<String> ownedAddons = addons.getAddons();
                 Set<String> activeAddons = addons.getActiveAddons();
-
-                // Show ALL owned addons (including manual grants not in registry)
-                Set<String> supporterAddonsOwned = playerAddons;
 
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -339,24 +274,18 @@ public class CosmeticsCommand {
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
 
-                if (supporterAddonsOwned.isEmpty()) {
+                if (ownedAddons.isEmpty()) {
                         player.sendSystemMessage(Component.literal("  No supporter addons available yet!")
                                         .withStyle(ChatFormatting.GRAY));
                         player.sendSystemMessage(Component.literal(""));
                         player.sendSystemMessage(Component.literal("💜 Support to unlock exclusive addons!")
                                         .withStyle(ChatFormatting.LIGHT_PURPLE));
                 } else {
-                        for (String addon : supporterAddonsOwned) {
-                                boolean isEquipped = activeAddons.contains(addon);
-
-                                // Only show addons that are available based on mod requirements and config
-                                boolean isAvailable = AddonRegistry.getAddon(addon)
-                                                .map(info -> ModRequirement.shouldLoad(info.modTags()))
-                                                .orElse(true); // Default to true if not in registry (manual grant)
-
-                                if (!isAvailable)
+                        for (String addon : ownedAddons) {
+                                if (!isAddonAvailable(addon))
                                         continue;
 
+                                boolean isEquipped = activeAddons.contains(addon);
                                 String marker = isEquipped ? "✓ " : "  • ";
                                 ChatFormatting color = isEquipped ? ChatFormatting.GOLD : ChatFormatting.WHITE;
                                 player.sendSystemMessage(Component.literal(marker + addon)
@@ -370,45 +299,10 @@ public class CosmeticsCommand {
                                                         .withStyle(ChatFormatting.GRAY));
                 }
 
-                // Show available supporter addons by tier (dynamic from SupporterRegistry)
                 player.sendSystemMessage(Component.literal(""));
                 player.sendSystemMessage(Component.literal("💜 Supporter Addon Tiers:")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
-
-                // For future expansion?
-                /*
-                 * Set<String> stoneAddons = SupporterRegistry.getAddonsForTier("stone");
-                 * if (!stoneAddons.isEmpty()) {
-                 * player.sendSystemMessage(Component.literal("🏅 Stone: " + String.join(", ",
-                 * stoneAddons))
-                 * .withStyle(ChatFormatting.GRAY));
-                 * }
-                 */
-
-                Set<String> bronzeAddons = SupporterRegistry.getAddonsForTier("bronze");
-                if (!bronzeAddons.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥉 Bronze: " + String.join(", ", bronzeAddons))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> silverAddons = SupporterRegistry.getAddonsForTier("silver");
-                if (!silverAddons.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥈 Silver: " + String.join(", ", silverAddons))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> goldAddons = SupporterRegistry.getAddonsForTier("gold");
-                if (!goldAddons.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥇 Gold: " + String.join(", ", goldAddons))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> platinumAddons = SupporterRegistry.getAddonsForTier("platinum");
-                if (!platinumAddons.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("💎 Platinum: " + String.join(", ", platinumAddons))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
+                sendTierList(player, SupporterRegistry::getAddonsForTier);
                 player.sendSystemMessage(Component.literal(""));
 
                 return 1;
@@ -426,11 +320,8 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                Set<String> playerEffects = effects.getEffects();
+                Set<String> ownedEffects = effects.getEffects();
                 Set<String> activeEffects = effects.getActiveEffects();
-
-                // Show ALL owned effects (including manual grants not in registry)
-                Set<String> supporterEffectsOwned = playerEffects;
 
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -439,14 +330,14 @@ public class CosmeticsCommand {
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
 
-                if (supporterEffectsOwned.isEmpty()) {
+                if (ownedEffects.isEmpty()) {
                         player.sendSystemMessage(Component.literal("  No supporter effects available yet!")
                                         .withStyle(ChatFormatting.GRAY));
                         player.sendSystemMessage(Component.literal(""));
                         player.sendSystemMessage(Component.literal("💜 Support to unlock exclusive effects!")
                                         .withStyle(ChatFormatting.LIGHT_PURPLE));
                 } else {
-                        for (String effectId : supporterEffectsOwned) {
+                        for (String effectId : ownedEffects) {
                                 EffectType type = EffectType.fromId(effectId);
                                 if (type != null && !type.isAvailable())
                                         continue;
@@ -466,45 +357,10 @@ public class CosmeticsCommand {
                                                         .withStyle(ChatFormatting.GRAY));
                 }
 
-                // Show available supporter effects by tier (dynamic from SupporterRegistry)
                 player.sendSystemMessage(Component.literal(""));
                 player.sendSystemMessage(Component.literal("💜 Supporter Effect Tiers:")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
-
-                // For future expansion?
-                /*
-                 * Set<String> stoneEffects = SupporterRegistry.getEffectsForTier("stone");
-                 * if (!stoneEffects.isEmpty()) {
-                 * player.sendSystemMessage(Component.literal("🏅 Stone: " + String.join(", ",
-                 * stoneEffects))
-                 * .withStyle(ChatFormatting.GRAY));
-                 * }
-                 */
-
-                Set<String> bronzeEffects = SupporterRegistry.getEffectsForTier("bronze");
-                if (!bronzeEffects.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥉 Bronze: " + String.join(", ", bronzeEffects))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> silverEffects = SupporterRegistry.getEffectsForTier("silver");
-                if (!silverEffects.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥈 Silver: " + String.join(", ", silverEffects))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> goldEffects = SupporterRegistry.getEffectsForTier("gold");
-                if (!goldEffects.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("🥇 Gold: " + String.join(", ", goldEffects))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
-                Set<String> platinumEffects = SupporterRegistry.getEffectsForTier("platinum");
-                if (!platinumEffects.isEmpty()) {
-                        player.sendSystemMessage(Component.literal("💎 Platinum: " + String.join(", ", platinumEffects))
-                                        .withStyle(ChatFormatting.GRAY));
-                }
-
+                sendTierList(player, SupporterRegistry::getEffectsForTier);
                 player.sendSystemMessage(Component.literal(""));
 
                 return 1;
@@ -523,25 +379,20 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with effects they own
                 if (!effects.hasEffect(effectId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't own '" + effectId + "'!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Check if already active
                 if (effects.isEffectActive(effectId)) {
                         player.sendSystemMessage(Component.literal("⚠ Effect '" + effectId + "' is already equipped!")
                                         .withStyle(ChatFormatting.YELLOW));
                         return 0;
                 }
 
-                // Activate the effect
                 effects.setActiveEffect(effectId, true);
                 DataUtils.getPersistentData(player).put(TwilightConstants.NBT_EFFECTS, effects.serialize());
-
-                // Sync to all clients
                 NetworkHandler.sendEffectsToAll(new SyncEffectsPacket(player.getUUID(), effects.getActiveEffects()));
 
                 player.sendSystemMessage(Component.literal("Effect '" + effectId + "' equipped")
@@ -563,25 +414,20 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with effects they own
                 if (!effects.hasEffect(effectId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't own '" + effectId + "'!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Check if effect is active
                 if (!effects.isEffectActive(effectId)) {
                         player.sendSystemMessage(Component.literal("❌ Effect '" + effectId + "' is not equipped!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Deactivate the effect
                 effects.setActiveEffect(effectId, false);
                 DataUtils.getPersistentData(player).put(TwilightConstants.NBT_EFFECTS, effects.serialize());
-
-                // Sync to all clients
                 NetworkHandler.sendEffectsToAll(new SyncEffectsPacket(player.getUUID(), effects.getActiveEffects()));
 
                 player.sendSystemMessage(Component.literal("Effect '" + effectId + "' unequipped")
@@ -595,9 +441,7 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Get supporter data
-                String uuid = player.getStringUUID();
-                Optional<SupporterData> supporterData = SupporterService.getSupporterData(uuid);
+                Optional<SupporterData> supporterData = SupporterService.getSupporterData(player.getStringUUID());
 
                 player.sendSystemMessage(Component.literal("═══════════════════════════")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE));
@@ -609,7 +453,6 @@ public class CosmeticsCommand {
                 if (supporterData.isPresent()) {
                         SupporterData data = supporterData.get();
 
-                        // Show tier status
                         if (data.isActiveSupporter()) {
                                 String tier = data.getTier();
                                 String tierDisplay = switch (tier.toLowerCase()) {
@@ -637,114 +480,71 @@ public class CosmeticsCommand {
                                                 .withStyle(ChatFormatting.YELLOW));
                         }
 
-                        // Count cosmetics from capabilities (actual active cosmetics)
-                        final int[] trailCount = { 0 };
-                        final int[] trailEquippedCount = { 0 };
-                        final int[] addonCount = { 0 };
-                        final int[] addonEquippedCount = { 0 };
-                        final int[] effectCount = { 0 };
-                        final int[] effectEquippedCount = { 0 };
+                        ITrails trails = DataUtils.getTrailsData(player);
+                        IAddons addons = DataUtils.getAddonsData(player);
+                        IEffects effects = DataUtils.getEffectsData(player);
 
-                        var trails = DataUtils.getTrailsData(player);
-                        if (trails != null) {
-                                // Count ALL owned/equipped trails (including manual grants not in registry)
-                                trailCount[0] = trails.getTrails().size();
-                                trailEquippedCount[0] = trails.getActiveTrails().size();
-                        }
-
-                        var addons = DataUtils.getAddonsData(player);
-                        if (addons != null) {
-                                // Count ALL owned/equipped addons (including manual grants not in registry)
-                                addonCount[0] = addons.getAddons().size();
-                                addonEquippedCount[0] = addons.getActiveAddons().size();
-                        }
-
-                        var effects = DataUtils.getEffectsData(player);
-                        if (effects != null) {
-                                // Count ALL owned/equipped effects (including manual grants not in registry)
-                                effectCount[0] = effects.getEffects().size();
-                                effectEquippedCount[0] = effects.getActiveEffects().size();
-                        }
-
-                        int totalCosmetics = trailCount[0] + addonCount[0] + effectCount[0];
+                        // Counts include manual grants that aren't in the registry
+                        int trailCount = trails != null ? trails.getTrails().size() : 0;
+                        int trailEquippedCount = trails != null ? trails.getActiveTrails().size() : 0;
+                        int addonCount = addons != null ? addons.getAddons().size() : 0;
+                        int addonEquippedCount = addons != null ? addons.getActiveAddons().size() : 0;
+                        int effectCount = effects != null ? effects.getEffects().size() : 0;
+                        int effectEquippedCount = effects != null ? effects.getActiveEffects().size() : 0;
 
                         player.sendSystemMessage(Component.literal(""));
                         player.sendSystemMessage(Component.literal("Your Cosmetics:")
                                         .withStyle(ChatFormatting.WHITE, ChatFormatting.BOLD));
                         player.sendSystemMessage(Component
-                                        .literal("  ✨ Trails: " + trailEquippedCount[0] + " equipped / " + trailCount[0]
+                                        .literal("  ✨ Trails: " + trailEquippedCount + " equipped / " + trailCount
                                                         + " owned")
                                         .withStyle(ChatFormatting.AQUA));
                         player.sendSystemMessage(Component
-                                        .literal("  🎨 Addons: " + addonEquippedCount[0] + " equipped / "
-                                                        + addonCount[0] + " owned")
+                                        .literal("  🎨 Addons: " + addonEquippedCount + " equipped / "
+                                                        + addonCount + " owned")
                                         .withStyle(ChatFormatting.AQUA));
                         player.sendSystemMessage(Component
-                                        .literal("  💫 Effects: " + effectEquippedCount[0] + " equipped / "
-                                                        + effectCount[0] + " owned")
+                                        .literal("  💫 Effects: " + effectEquippedCount + " equipped / "
+                                                        + effectCount + " owned")
                                         .withStyle(ChatFormatting.AQUA));
-                        player.sendSystemMessage(Component.literal("  Total: " + totalCosmetics)
+                        player.sendSystemMessage(Component.literal("  Total: " + (trailCount + addonCount + effectCount))
                                         .withStyle(ChatFormatting.GREEN));
 
-                        // Show manual grants if any (reading from capabilities)
                         if (!data.isActiveSupporter()) {
-                                @SuppressWarnings("unchecked")
-                                final Set<String>[] manualTrails = new Set[] { Collections.emptySet() };
-                                @SuppressWarnings("unchecked")
-                                final Set<String>[] manualAddons = new Set[] { Collections.emptySet() };
-                                @SuppressWarnings("unchecked")
-                                final Set<String>[] manualEffects = new Set[] { Collections.emptySet() };
-
-                                // Reuse variables declared earlier in the method
-                                if (trails != null) {
-                                        Set<String> trailSet = trails.getTrails();
-                                        if (trailSet != null) {
-                                                manualTrails[0] = trailSet.stream()
+                                Set<String> manualTrails = trails != null
+                                                ? trails.getTrails().stream()
                                                                 .filter(SupporterRegistry::isTrailSupporterExclusive)
-                                                                .collect(Collectors.toSet());
-                                        }
-                                }
-
-                                if (addons != null) {
-                                        Set<String> addonSet = addons.getAddons();
-                                        if (addonSet != null) {
-                                                manualAddons[0] = addonSet.stream()
+                                                                .collect(Collectors.toSet())
+                                                : Collections.emptySet();
+                                Set<String> manualAddons = addons != null
+                                                ? addons.getAddons().stream()
                                                                 .filter(SupporterRegistry::isAddonSupporterExclusive)
-                                                                .collect(Collectors.toSet());
-                                        }
-                                }
-
-                                if (effects != null) {
-                                        Set<String> effectSet = effects.getEffects();
-                                        if (effectSet != null) {
-                                                manualEffects[0] = effectSet.stream()
+                                                                .collect(Collectors.toSet())
+                                                : Collections.emptySet();
+                                Set<String> manualEffects = effects != null
+                                                ? effects.getEffects().stream()
                                                                 .filter(SupporterRegistry::isEffectSupporterExclusive)
-                                                                .collect(Collectors.toSet());
-                                        }
-                                }
+                                                                .collect(Collectors.toSet())
+                                                : Collections.emptySet();
 
-                                if (!manualTrails[0].isEmpty() || !manualAddons[0].isEmpty()
-                                                || !manualEffects[0].isEmpty()) {
+                                if (!manualTrails.isEmpty() || !manualAddons.isEmpty() || !manualEffects.isEmpty()) {
                                         player.sendSystemMessage(Component.literal(""));
                                         player.sendSystemMessage(Component.literal("Manual Grants:")
                                                         .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
 
-                                        if (!manualTrails[0].isEmpty()) {
+                                        if (!manualTrails.isEmpty()) {
                                                 player.sendSystemMessage(Component
-                                                                .literal("  Trails: "
-                                                                                + String.join(", ", manualTrails[0]))
+                                                                .literal("  Trails: " + String.join(", ", manualTrails))
                                                                 .withStyle(ChatFormatting.GRAY));
                                         }
-                                        if (!manualAddons[0].isEmpty()) {
+                                        if (!manualAddons.isEmpty()) {
                                                 player.sendSystemMessage(Component
-                                                                .literal("  Addons: "
-                                                                                + String.join(", ", manualAddons[0]))
+                                                                .literal("  Addons: " + String.join(", ", manualAddons))
                                                                 .withStyle(ChatFormatting.GRAY));
                                         }
-                                        if (!manualEffects[0].isEmpty()) {
+                                        if (!manualEffects.isEmpty()) {
                                                 player.sendSystemMessage(Component
-                                                                .literal("  Effects: "
-                                                                                + String.join(", ", manualEffects[0]))
+                                                                .literal("  Effects: " + String.join(", ", manualEffects))
                                                                 .withStyle(ChatFormatting.GRAY));
                                         }
                                 }
@@ -781,6 +581,28 @@ public class CosmeticsCommand {
                 return 1;
         }
 
+        private static void sendTierList(ServerPlayer player, Function<String, Set<String>> cosmeticsForTier) {
+                for (String[] tier : TIER_LABELS) {
+                        Set<String> ids = cosmeticsForTier.apply(tier[0]);
+                        if (!ids.isEmpty()) {
+                                player.sendSystemMessage(Component.literal(tier[1] + String.join(", ", ids))
+                                                .withStyle(ChatFormatting.GRAY));
+                        }
+                }
+        }
+
+        /** False when the addon needs a mod this server doesn't have. Unregistered ids pass. */
+        private static boolean isAddonAvailable(String addonId) {
+                return !AddonRegistry.exists(addonId) || AddonRegistry.hasAddon(addonId);
+        }
+
+        private static void saveAndSyncAddons(ServerPlayer player, IAddons addons) {
+                DataUtils.getPersistentData(player).put(TwilightConstants.NBT_ADDONS, addons.serialize());
+                NetworkHandler.sendAddonsToAll(
+                                new SyncAddonsPacket(player.getUUID(), addons.getActiveAddons(),
+                                                addons.getExternalGrants(), addons.getAllAddonTints()));
+        }
+
         private static int equipAddon(CommandContext<CommandSourceStack> ctx) {
                 if (!(ctx.getSource().getEntity() instanceof ServerPlayer player)) {
                         return 0;
@@ -794,38 +616,26 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with addons they own
                 if (!addons.hasAddon(addonId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't own '" + addonId + "'!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Verify addon is available based on mod requirements
-                boolean isAvailable = AddonRegistry.getAddon(addonId)
-                                .map(info -> ModRequirement.shouldLoad(info.modTags()))
-                                .orElse(true);
-                if (!isAvailable) {
+                if (!isAddonAvailable(addonId)) {
                         player.sendSystemMessage(Component.literal("❌ That addon requires a mod that isn't loaded on this server!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Check if already active
                 if (addons.isAddonActive(addonId)) {
                         player.sendSystemMessage(Component.literal("⚠ Addon '" + addonId + "' is already equipped!")
                                         .withStyle(ChatFormatting.YELLOW));
                         return 0;
                 }
 
-                // Activate the addon
                 addons.setActiveAddon(addonId, true);
-                DataUtils.getPersistentData(player).put(TwilightConstants.NBT_ADDONS, addons.serialize());
-
-                // Sync to all clients
-                NetworkHandler.sendAddonsToAll(
-                                new SyncAddonsPacket(player.getUUID(), addons.getActiveAddons(),
-                                                addons.getExternalGrants(), addons.getAllAddonTints()));
+                saveAndSyncAddons(player, addons);
 
                 player.sendSystemMessage(Component.literal("Addon '" + addonId + "' equipped")
                                 .withStyle(ChatFormatting.GREEN));
@@ -846,28 +656,20 @@ public class CosmeticsCommand {
                         return 0;
                 }
 
-                // Check ownership - players can only interact with addons they own
                 if (!addons.hasAddon(addonId)) {
                         player.sendSystemMessage(Component.literal("❌ You don't own '" + addonId + "'!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Check if addon is active
                 if (!addons.isAddonActive(addonId)) {
                         player.sendSystemMessage(Component.literal("❌ Addon '" + addonId + "' is not equipped!")
                                         .withStyle(ChatFormatting.RED));
                         return 0;
                 }
 
-                // Deactivate the addon
                 addons.setActiveAddon(addonId, false);
-                DataUtils.getPersistentData(player).put(TwilightConstants.NBT_ADDONS, addons.serialize());
-
-                // Sync to all clients
-                NetworkHandler.sendAddonsToAll(
-                                new SyncAddonsPacket(player.getUUID(), addons.getActiveAddons(),
-                                                addons.getExternalGrants(), addons.getAllAddonTints()));
+                saveAndSyncAddons(player, addons);
 
                 player.sendSystemMessage(Component.literal("Addon '" + addonId + "' unequipped")
                                 .withStyle(ChatFormatting.GREEN));

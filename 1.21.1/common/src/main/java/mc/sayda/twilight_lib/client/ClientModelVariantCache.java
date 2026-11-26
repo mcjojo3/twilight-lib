@@ -1,6 +1,7 @@
 package mc.sayda.twilight_lib.client;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
 import java.util.Map;
@@ -16,15 +17,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ClientModelVariantCache {
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    // Concurrent because packets and rendering run on different threads
+    private static final Map<UUID, ResourceLocation> MODEL_VARIANTS = new ConcurrentHashMap<>();
+
     public static void init() {
-        // Model variant cache initialization
     }
 
-    /** Player UUID to model variant. Concurrent because packets and rendering run on different threads. */
-    private static final Map<UUID, net.minecraft.resources.ResourceLocation> MODEL_VARIANTS = new ConcurrentHashMap<>();
-
     /** Stores a player's model variant when the sync packet arrives. */
-    public static void setModelVariant(UUID playerUUID, net.minecraft.resources.ResourceLocation modelVariant) {
+    public static void setModelVariant(UUID playerUUID, ResourceLocation modelVariant) {
         if (modelVariant == null) {
             MODEL_VARIANTS.remove(playerUUID);
             LOGGER.debug("Want to see something neat? Cleared model variant for player {}", playerUUID);
@@ -35,7 +35,7 @@ public class ClientModelVariantCache {
     }
 
     /** A player's model variant, or null if not cached. */
-    public static net.minecraft.resources.ResourceLocation getModelVariant(UUID playerUUID) {
+    public static ResourceLocation getModelVariant(UUID playerUUID) {
         return MODEL_VARIANTS.get(playerUUID);
     }
 
@@ -52,11 +52,6 @@ public class ClientModelVariantCache {
         LOGGER.debug("Goodbye, my new friend! Cleared {} model variants from cache", size);
     }
 
-    /**
-     * Gets the number of cached model variants (for debugging).
-     *
-     * @return The number of players with cached model variants
-     */
     public static int getCacheSize() {
         return MODEL_VARIANTS.size();
     }

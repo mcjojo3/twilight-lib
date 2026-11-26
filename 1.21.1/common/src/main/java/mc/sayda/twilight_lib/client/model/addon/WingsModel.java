@@ -6,24 +6,24 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
- * Generic wing model for 10x14 textures.
- * Supports idle and flying animations.
+ * Generic wing model for 10x14 textures, with idle and flying animations.
  */
 public class WingsModel<T extends Entity> extends BaseAddonModel<T> {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
-            // NEOFORGE FIX: Use fromNamespaceAndPath instead of constructor
             ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, "wings"), "main");
+
+    private static final float IDLE_ANGLE = 1.0472F; // 60 degrees
 
     private final ModelPart leftWing;
     private final ModelPart rightWing;
 
     public WingsModel(ModelPart root) {
         this.body = getChildSafe(root, "Body");
-        // Get the wings which are children of the body
         if (this.body != null) {
             this.leftWing = getChildSafe(this.body, "left_wing");
             this.rightWing = getChildSafe(this.body, "right_wing");
@@ -37,27 +37,23 @@ public class WingsModel<T extends Entity> extends BaseAddonModel<T> {
         MeshDefinition meshdefinition = new MeshDefinition();
         PartDefinition partdefinition = meshdefinition.getRoot();
 
-        // Body root
         PartDefinition Body = partdefinition.addOrReplaceChild("Body", CubeListBuilder.create(),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
 
-        // Right Wing
-        // Using texOffs(0, 0) - Front: 0-10, Back: 10-20
+        // Front face is u 0-10, back face u 10-20
         Body.addOrReplaceChild("right_wing",
                 CubeListBuilder.create()
                         .texOffs(0, 0)
                         .addBox(-10.0F, -14.0F, 0.0F, 10.0F, 14.0F, 0.0F, new CubeDeformation(0.01F)),
-                PartPose.offsetAndRotation(-0.5F, 11.0F, 2.0F, 0.0F, 1.0472F, 0.0F));
+                PartPose.offsetAndRotation(-0.5F, 11.0F, 2.0F, 0.0F, IDLE_ANGLE, 0.0F));
 
-        // Left Wing
-        // Using mirror() and texOffs(0, 0) ensures it samples the same way as the right
-        // wing but flipped
+        // Mirrored so it uses the same texture as the right wing, flipped
         Body.addOrReplaceChild("left_wing",
                 CubeListBuilder.create()
                         .mirror()
                         .texOffs(0, 0)
                         .addBox(0.0F, -14.0F, 0.0F, 10.0F, 14.0F, 0.0F, new CubeDeformation(0.01F)),
-                PartPose.offsetAndRotation(0.5F, 11.0F, 2.0F, 0.0F, -1.0472F, 0.0F));
+                PartPose.offsetAndRotation(0.5F, 11.0F, 2.0F, 0.0F, -IDLE_ANGLE, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);
     }
@@ -67,36 +63,22 @@ public class WingsModel<T extends Entity> extends BaseAddonModel<T> {
             float headPitch) {
         super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
 
-        if (leftWing == null || rightWing == null)
+        if (leftWing == null || rightWing == null) {
             return;
-
-        boolean isFlying = false;
-        if (entity instanceof net.minecraft.world.entity.LivingEntity le) {
-            isFlying = le.isFallFlying() || (!entity.onGround() && !entity.isInWater());
-        } else {
-            isFlying = !entity.onGround() && !entity.isInWater();
         }
 
-        if (isFlying) {
-            // Fast flapping animation
-            float speed = 1.2F;
+        boolean flying = (entity instanceof LivingEntity living && living.isFallFlying())
+                || (!entity.onGround() && !entity.isInWater());
 
-            float baseRot = 0.9F; // ~51 degrees
-            float flapRange = 0.5F; // +/- 28 degrees -> Range [0.4, 1.4] radians (~23 to 80 degrees)
-
-            float currentFlap = baseRot + (Mth.cos(ageInTicks * speed) * flapRange);
-
-            this.rightWing.yRot = currentFlap;
-            this.leftWing.yRot = -currentFlap;
+        if (flying) {
+            // Fast flap between roughly 23 and 80 degrees
+            float flap = 0.9F + Mth.cos(ageInTicks * 1.2F) * 0.5F;
+            rightWing.yRot = flap;
+            leftWing.yRot = -flap;
         } else {
-            // Idle animation
-            // Base rotation: 60 deg (1.0472F)
-            float speed = 0.05F;
-            float degree = 0.25F;
-            float sway = Mth.cos(ageInTicks * speed) * degree;
-
-            this.rightWing.yRot = 1.0472F + sway;
-            this.leftWing.yRot = -1.0472F - sway;
+            float sway = Mth.cos(ageInTicks * 0.05F) * 0.25F;
+            rightWing.yRot = IDLE_ANGLE + sway;
+            leftWing.yRot = -IDLE_ANGLE - sway;
         }
     }
 }

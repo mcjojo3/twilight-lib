@@ -1,5 +1,6 @@
 package mc.sayda.twilight_lib.mixin;
 
+import mc.sayda.twilight_lib.TwilightEventHandler;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -12,15 +13,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Player.class)
 public abstract class PlayerMixin extends LivingEntity {
 
-    protected PlayerMixin(EntityType<? extends LivingEntity> p_20966_, Level p_20967_) {
-        super(p_20966_, p_20967_);
+    protected PlayerMixin(EntityType<? extends LivingEntity> entityType, Level level) {
+        super(entityType, level);
     }
 
     @Inject(method = "tryToStartFallFlying()Z", at = @At("HEAD"), cancellable = true)
     public void twilight_lib$tryToStartFallFlying(CallbackInfoReturnable<Boolean> cir) {
-        if (mc.sayda.twilight_lib.TwilightEventHandler.onTryToStartFallFlying((Player) (Object) this)) {
+        if (TwilightEventHandler.onTryToStartFallFlying((Player) (Object) this)) {
             cir.setReturnValue(true);
         }
     }
-
 }

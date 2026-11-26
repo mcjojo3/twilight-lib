@@ -13,14 +13,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 public class KitsuneEarsModel<T extends Entity> extends BaseAddonModel<T> {
-    // Model layer locations for standard and alt variants
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(TwilightLib.MODID, "kitsune_ears"), "main");
     public static final ModelLayerLocation LAYER_LOCATION_ALT = new ModelLayerLocation(
             new ResourceLocation(TwilightLib.MODID, "kitsune_ears_alt"), "main");
 
     public KitsuneEarsModel(ModelPart root) {
-        // Only get the Head part since ears are attached to the head
         this.head = getChildSafe(root, "Head");
     }
 
@@ -93,6 +91,4 @@ public class KitsuneEarsModel<T extends Entity> extends BaseAddonModel<T> {
 
         return LayerDefinition.create(meshdefinition, 64, 64);
     }
-    // Note: setupAnim and renderToBuffer are handled by BaseAddonModel
-    // Note: getters are handled by BaseAddonModel
 }

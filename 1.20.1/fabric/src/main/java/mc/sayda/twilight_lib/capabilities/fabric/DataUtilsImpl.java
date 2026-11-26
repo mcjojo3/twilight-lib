@@ -2,8 +2,8 @@ package mc.sayda.twilight_lib.capabilities.fabric;
 
 import mc.sayda.twilight_lib.capabilities.*;
 import mc.sayda.twilight_lib.fabric.FabricPlayerExtensions;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 
 public class DataUtilsImpl {
     public static IMorph getMorphData(Player player) {

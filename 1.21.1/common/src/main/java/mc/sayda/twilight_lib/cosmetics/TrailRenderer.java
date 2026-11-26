@@ -14,30 +14,31 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import dev.architectury.event.events.client.ClientTickEvent;
 
-/**
- * Client-side trail rendering for supporters
- */
+/** Client-side trail particles behind players. */
 public class TrailRenderer {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Random RANDOM = new Random();
     private static int tickCounter = 0;
-    private static final double MOVEMENT_EPSILON = 0.001; // Default fallback
+    private static final double MOVEMENT_EPSILON = 0.001;
 
-    // Track last positions for accurate velocity calculation (for remote players)
-    private static final java.util.Map<java.util.UUID, Vec3> lastPositions = new java.util.concurrent.ConcurrentHashMap<>();
+    // Position-based speed works for remote players too, unlike getDeltaMovement()
+    private static final Map<UUID, Vec3> lastPositions = new ConcurrentHashMap<>();
 
-    // Track which foot is next for each player (true = left, false = right)
-    private static final java.util.Map<java.util.UUID, Boolean> footStepTracker = new java.util.concurrent.ConcurrentHashMap<>();
+    // Which foot goes next per player (true = left)
+    private static final Map<UUID, Boolean> footStepTracker = new ConcurrentHashMap<>();
 
     public static void init() {
-        ClientTickEvent.CLIENT_POST.register(mc -> {
-            onClientTick();
-        });
+        ClientTickEvent.CLIENT_POST.register(mc -> onClientTick());
     }
 
     public static void onClientDisconnect() {
@@ -53,7 +54,6 @@ public class TrailRenderer {
     }
 
     private static void onClientTick() {
-        // Check if trails are enabled in config
         if (!TwilightConfig.ENABLE_TRAILS.get())
             return;
 
@@ -63,9 +63,9 @@ public class TrailRenderer {
 
         tickCounter++;
 
-        // Clean up tracking data periodically to prevent memory leaks
+        // Forget players who left
         if (tickCounter % TwilightConfig.TRAIL_CLEANUP_INTERVAL_TICKS.get() == 0) {
-            java.util.Set<java.util.UUID> currentUUIDs = new java.util.HashSet<>();
+            Set<UUID> currentUUIDs = new HashSet<>();
             for (Player player : mc.level.players()) {
                 currentUUIDs.add(player.getUUID());
             }
@@ -73,7 +73,6 @@ public class TrailRenderer {
             footStepTracker.keySet().retainAll(currentUUIDs);
         }
 
-        // Render trails for all players (including the local player)
         for (Player player : mc.level.players()) {
             if (player instanceof AbstractClientPlayer clientPlayer) {
                 renderTrailForPlayer(clientPlayer);
@@ -82,12 +81,11 @@ public class TrailRenderer {
     }
 
     private static void renderTrailForPlayer(AbstractClientPlayer player) {
-        // Don't render trails for invisible players
         if (player.isInvisible()) {
             return;
         }
 
-        // Check render distance limit (0 = unlimited)
+        // 0 = unlimited
         Minecraft mc = Minecraft.getInstance();
         int maxDistance = TwilightConfig.TRAIL_RENDER_DISTANCE.get();
         if (maxDistance > 0 && mc.player != null && !player.equals(mc.player)) {
@@ -103,7 +101,6 @@ public class TrailRenderer {
             return;
         }
 
-        // Get all active trails and render each one
         for (String activeTrailId : trails.getActiveTrails()) {
             TrailType trailType = TrailType.fromId(activeTrailId);
             if (trailType == null || !trailType.isAvailable())
@@ -111,13 +108,11 @@ public class TrailRenderer {
 
             renderSingleTrail(player, trailType);
         }
-
     }
 
     private static void renderSingleTrail(AbstractClientPlayer player, TrailType trailType) {
         TrailSpawnMode spawnMode = trailType.getSpawnMode();
 
-        // Check if this trail type is enabled
         if (spawnMode == TrailSpawnMode.FOOTPRINT && !TwilightConfig.ENABLE_FOOTPRINT_TRAILS.get()) {
             return;
         }
@@ -125,78 +120,40 @@ public class TrailRenderer {
             return;
         }
 
-        // Calculate velocity based on position change for more accurate movement
-        // detection (especially for remote players)
         Vec3 currentPos = player.position();
         Vec3 lastPos = lastPositions.get(player.getUUID());
-        double horizontalSpeed;
         double dx;
         double dz;
-
         if (lastPos != null) {
-            // Calculate actual movement since last check (ticked every tick)
             dx = currentPos.x - lastPos.x;
             dz = currentPos.z - lastPos.z;
-            horizontalSpeed = Math.sqrt(dx * dx + dz * dz);
         } else {
-            // Fallback to delta movement (less accurate for remote players but better than
-            // 0)
             Vec3 move = player.getDeltaMovement();
             dx = move.x;
             dz = move.z;
-            horizontalSpeed = Math.sqrt(dx * dx + dz * dz);
         }
+        double horizontalSpeed = Math.sqrt(dx * dx + dz * dz);
 
-        // Update last position EVERY tick for accurate velocity next tick
+        // Updated every tick, even when we don't spawn anything, so the speed stays accurate
         lastPositions.put(player.getUUID(), currentPos);
 
-        // Don't render trails too frequently (configurable)
-        // Exception: Footprint trails spawn more frequently for consistent footstep
-        // spacing
+        // Footprints have their own frequency to keep the steps evenly spaced
         int updateFrequency = (spawnMode == TrailSpawnMode.FOOTPRINT) ? TwilightConfig.FOOTPRINT_UPDATE_FREQUENCY.get()
                 : Math.max(1, TwilightConfig.TRAIL_UPDATE_FREQUENCY.get());
         if (tickCounter % updateFrequency != 0)
             return;
 
-        // Apply spawn mode restrictions
-        switch (spawnMode) {
-            case MOVEMENT:
-                // Standard movement trail - requires movement, works in air and on ground
-                if (horizontalSpeed < mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_MIN_SPEED.get())
-                    return;
-                break;
+        if (spawnMode != TrailSpawnMode.CONTINUOUS && horizontalSpeed < TwilightConfig.TRAIL_MIN_SPEED.get())
+            return;
+        if ((spawnMode == TrailSpawnMode.FOOTPRINT || spawnMode == TrailSpawnMode.GROUNDED) && !player.onGround())
+            return;
 
-            case FOOTPRINT:
-                // Footprint trail - requires movement AND being on ground
-                if (horizontalSpeed < mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_MIN_SPEED.get())
-                    return;
-                if (!player.onGround())
-                    return; // Don't spawn footprints in air
-                break;
-
-            case GROUNDED:
-                // Grounded trail - requires movement AND being on ground (but no foot
-                // alternation)
-                if (horizontalSpeed < mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_MIN_SPEED.get())
-                    return;
-                if (!player.onGround())
-                    return; // Only spawn when on ground
-                break;
-
-            case CONTINUOUS:
-                // Continuous trail - always spawns, no restrictions
-                // No checks needed - spawn regardless of movement or ground state
-                break;
-        }
-
-        // Get particle type (tier-based for hearts, fixed for others)
         ParticleOptions particleType;
         if (trailType.isTierBased()) {
-            // Hearts - look up tier from supporter service
             Optional<SupporterData> supporterData = SupporterService.getSupporterData(player.getStringUUID());
             String tier = supporterData
                     .map(SupporterData::getTier)
-                    .filter(t -> t != null && !t.equalsIgnoreCase("none"))
+                    .filter(t -> !t.equalsIgnoreCase("none"))
                     .orElse("bronze")
                     .toLowerCase();
 
@@ -204,7 +161,6 @@ public class TrailRenderer {
                 case "platinum" -> ModParticles.PLATINUM_HEART.get();
                 case "gold" -> ModParticles.GOLD_HEART.get();
                 case "silver" -> ModParticles.SILVER_HEART.get();
-                case "bronze" -> ModParticles.BRONZE_HEART.get();
                 default -> ModParticles.BRONZE_HEART.get();
             };
         } else {
@@ -221,74 +177,45 @@ public class TrailRenderer {
                     player.getName().getString());
         }
 
-        // Spawn particles at player's feet (accounts for morphs)
+        // position() is at the feet, so this works for morphs of any height
         Vec3 pos = player.position();
-        double offsetY = mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_FEET_OFFSET_Y.get(); // Start at feet level
-                                                                                                // (works for all entity
-                                                                                                // heights)
+        double offsetY = TwilightConfig.TRAIL_FEET_OFFSET_Y.get();
 
-        // Special handling for footprint trails - alternating left/right feet with
-        // movement direction
         if (spawnMode == TrailSpawnMode.FOOTPRINT) {
-            // Use position-based direction for consistency
             double dirX = dx;
             double dirZ = dz;
 
-            // Normalize if moving (avoid division by zero)
-            double length = horizontalSpeed;
-            double epsilon = 0.001;
+            double epsilon = MOVEMENT_EPSILON;
             try {
                 epsilon = TwilightConfig.TRAIL_MOVEMENT_EPSILON.get();
-            } catch (Exception e) {
+            } catch (Exception ignored) {
+                // config not loaded, keep the default
             }
 
-            if (length > epsilon) {
-                dirX /= length;
-                dirZ /= length;
+            if (horizontalSpeed > epsilon) {
+                dirX /= horizontalSpeed;
+                dirZ /= horizontalSpeed;
             }
 
-            // Alternate between left and right foot
             boolean isLeftFoot = footStepTracker.getOrDefault(player.getUUID(), true);
             footStepTracker.put(player.getUUID(), !isLeftFoot);
 
-            // Calculate perpendicular offset for left/right foot placement
-            // Perpendicular vector to movement direction (rotate 90 degrees)
-            double perpX = -dirZ; // Perpendicular X
-            double perpZ = dirX; // Perpendicular Z
-
-            // Offset distance from center (paw width)
-            double footOffset = mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_FOOTPRINT_OFFSET_LATERAL.get(); // Distance
-                                                                                                                  // from
-                                                                                                                  // center
-                                                                                                                  // line
+            // Step sideways, perpendicular to the walking direction
+            double footOffset = TwilightConfig.TRAIL_FOOTPRINT_OFFSET_LATERAL.get();
             double lateralOffset = isLeftFoot ? -footOffset : footOffset;
+            double footX = pos.x + (-dirZ * lateralOffset);
+            double footZ = pos.z + (dirX * lateralOffset);
 
-            // Calculate footprint position with left/right offset
-            double footX = pos.x + (perpX * lateralOffset);
-            double footZ = pos.z + (perpZ * lateralOffset);
-
-            // Spawn footprint particles with movement direction
+            // The particle reads the walking direction from its velocity to rotate the print
             for (int i = 0; i < trailType.getParticleCount(); i++) {
-                player.level().addParticle(
-                        particleType,
-                        footX,
-                        pos.y + mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_FOOTPRINT_OFFSET_Y.get(), // Just
-                                                                                                            // barely
-                                                                                                            // above
-                                                                                                            // ground
-                        footZ,
-                        dirX, 0, dirZ // Pass movement direction
-                );
+                player.level().addParticle(particleType, footX, pos.y + TwilightConfig.TRAIL_FOOTPRINT_OFFSET_Y.get(),
+                        footZ, dirX, 0, dirZ);
             }
         } else {
-            // Normal trail particles with random spread
             for (int i = 0; i < trailType.getParticleCount(); i++) {
-                double offsetX = (RANDOM.nextDouble() - 0.5)
-                        * mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
-                double offsetZ = (RANDOM.nextDouble() - 0.5)
-                        * mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
-                double randomY = RANDOM.nextDouble()
-                        * mc.sayda.twilight_lib.config.TwilightConfig.TRAIL_SPREAD_VERTICAL.get();
+                double offsetX = (RANDOM.nextDouble() - 0.5) * TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
+                double offsetZ = (RANDOM.nextDouble() - 0.5) * TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
+                double randomY = RANDOM.nextDouble() * TwilightConfig.TRAIL_SPREAD_VERTICAL.get();
 
                 player.level().addParticle(
                         particleType,

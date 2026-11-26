@@ -1,14 +1,16 @@
 package mc.sayda.twilight_lib.mixin.fabric;
 
-import net.minecraft.world.level.block.state.BlockState;
+import mc.sayda.twilight_lib.ModAttributes;
+import mc.sayda.twilight_lib.config.TwilightConfig;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import mc.sayda.twilight_lib.ModAttributes;
-import mc.sayda.twilight_lib.config.TwilightConfig;
 
 @Mixin(Player.class)
 public abstract class PlayerMiningMixin {
@@ -17,25 +19,15 @@ public abstract class PlayerMiningMixin {
     private void twilight_lib$modifyDestroySpeed(BlockState state, CallbackInfoReturnable<Float> cir) {
         float original = cir.getReturnValue();
         Player player = (Player) (Object) this;
-        Attribute attrObj = ModAttributes.MINING_PENALTY.get();
-        if (attrObj == null)
+        Attribute penalty = ModAttributes.MINING_PENALTY.get();
+        if (penalty == null || player.getAttributeValue(penalty) > 0)
             return;
-
-        if (player.getAttributeValue(attrObj) > 0) {
-            return;
-        }
 
         double multiplier = 1.0;
-
-        boolean inWater = player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)
-                && !net.minecraft.world.item.enchantment.EnchantmentHelper.hasAquaAffinity(player);
-        boolean onGround = player.onGround();
-
-        if (inWater) {
+        if (player.isEyeInFluid(FluidTags.WATER) && !EnchantmentHelper.hasAquaAffinity(player)) {
             multiplier *= TwilightConfig.MINING_WATER_SLOWDOWN_MULTIPLIER.get();
         }
-
-        if (!onGround) {
+        if (!player.onGround()) {
             multiplier *= TwilightConfig.MINING_FLIGHT_SLOWDOWN_MULTIPLIER.get();
         }
 

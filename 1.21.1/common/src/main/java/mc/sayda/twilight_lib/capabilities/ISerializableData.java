@@ -1,26 +1,15 @@
 package mc.sayda.twilight_lib.capabilities;
 
-import javax.annotation.Nonnull;
 import net.minecraft.nbt.CompoundTag;
 
-/**
- * Shared interface for all data types that can be serialized to/from NBT.
- * This allows the DataSerializer in ModAttachments to use type bounds
- * instead of instanceof chains, improving type safety and maintainability.
- */
+import javax.annotation.Nonnull;
+
+/** Player data that is saved to and loaded from NBT. */
 public interface ISerializableData {
-    /**
-     * Serialize this data to NBT for persistence.
-     * 
-     * @return CompoundTag containing this data (never null)
-     */
+    /** Writes this data to a new tag. */
     @Nonnull
     CompoundTag serialize();
 
-    /**
-     * Deserialize this data from NBT.
-     * 
-     * @param tag CompoundTag containing data to deserialize
-     */
+    /** Replaces this data with the contents of the tag. */
     void deserialize(@Nonnull CompoundTag tag);
 }

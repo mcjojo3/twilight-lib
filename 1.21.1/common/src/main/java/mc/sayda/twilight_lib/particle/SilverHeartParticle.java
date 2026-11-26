@@ -31,9 +31,9 @@ public class SilverHeartParticle extends TextureSheetParticle {
         this.lifetime = 10;
         this.gravity = -0.3f;
         this.hasPhysics = true;
-        this.xd = vx * 0;
-        this.yd = vy * 0;
-        this.zd = vz * 0;
+        this.xd = 0;
+        this.yd = 0;
+        this.zd = 0;
         this.pickSprite(spriteSet);
     }
 

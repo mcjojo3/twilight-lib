@@ -1,25 +1,17 @@
 package mc.sayda.twilight_lib.capabilities;
 
-import javax.annotation.Nonnull;
 import net.minecraft.nbt.CompoundTag;
 
+import javax.annotation.Nonnull;
+import java.util.Map;
 import java.util.Set;
 
 /** Player addons: the ones they own and the ones they have equipped. */
 public interface IAddons extends ISerializableData {
-    // Owned addons (what the player has access to)
-    /**
-     * Get all owned addons.
-     * 
-     * @return Set of addon IDs the player has unlocked
-     */
+    /** IDs of the addons the player owns. */
     Set<String> getAddons();
 
-    /**
-     * Grant an addon to the player.
-     * 
-     * @param addonId The addon ID to grant
-     */
+    /** Grants an addon to the player. */
     void addAddon(String addonId);
 
     /** Removes an owned addon and unequips it. */
@@ -28,19 +20,10 @@ public interface IAddons extends ISerializableData {
     /** Whether the player owns this addon. */
     boolean hasAddon(String addonId);
 
-    /**
-     * Remove all owned addons.
-     * Also clears all active addons.
-     */
+    /** Removes every owned addon and unequips them. */
     void clearAddons();
 
-    // Active addons (what's currently visible) - plural because multiple can be
-    // active
-    /**
-     * Get all currently active (equipped) addons.
-     * 
-     * @return Set of addon IDs currently being rendered
-     */
+    /** IDs of the addons currently equipped and rendered. */
     Set<String> getActiveAddons();
 
     /** Equips or unequips an addon. The player must own it. */
@@ -49,65 +32,34 @@ public interface IAddons extends ISerializableData {
     /** Whether the addon is owned and equipped. */
     boolean isAddonActive(String addonId);
 
-    /**
-     * Deactivate all addons without removing ownership.
-     */
+    /** Unequips every addon without touching ownership. */
     void clearActiveAddons();
 
-    // Tint color methods
     /** Tint color as 0xRRGGBB, 0xFFFFFF (no tint) by default. */
     int getAddonTint(String addonId);
 
     /** Sets the tint color (0xRRGGBB, 0xFFFFFF = no tint). Saved per player. */
     void setAddonTint(String addonId, int color);
 
-    /**
-     * Get all addon tint colors.
-     * 
-     * @return Map of addon ID to RGB color (only non-default colors)
-     */
-    java.util.Map<String, Integer> getAllAddonTints();
+    /** Addon ID to tint, for addons that aren't white. */
+    Map<String, Integer> getAllAddonTints();
 
-    /**
-     * Serialize addon data to NBT for persistence.
-     * 
-     * @return CompoundTag containing owned and active addon data
-     */
+    @Override
     @Nonnull
     CompoundTag serialize();
 
-    /**
-     * Deserialize addon data from NBT.
-     * 
-     * @param tag CompoundTag containing addon data
-     */
+    @Override
     void deserialize(@Nonnull CompoundTag tag);
 
-    /**
-     * Force-sync equipped addons from network packet.
-     * 
-     * @param activeAddons Set of addon IDs to activate
-     */
+    /** Client side: replaces the equipped addons with the server's. */
     void syncEquippedFromPacket(Set<String> activeAddons);
 
-    /**
-     * Get a snapshot of all external grants (race/mod-applied cosmetics).
-     * 
-     * @return Set of addon IDs granted externally
-     */
+    /** Addons equipped by mod or race logic rather than the player, via setActiveAddon(id, true, true). */
     Set<String> getExternalGrants();
 
-    /**
-     * Force-sync external grants from network packet.
-     * 
-     * @param externalGrants Set of addon IDs granted externally
-     */
+    /** Client side: replaces the external grants with the server's. */
     void syncExternalGrantsFromPacket(@Nonnull Set<String> externalGrants);
 
-    /**
-     * Force-sync tint colors from network packet.
-     * 
-     * @param tints Map of addon ID to RGB color
-     */
-    void syncTintsFromPacket(java.util.Map<String, Integer> tints);
+    /** Client side: replaces the tints with the server's. */
+    void syncTintsFromPacket(Map<String, Integer> tints);
 }

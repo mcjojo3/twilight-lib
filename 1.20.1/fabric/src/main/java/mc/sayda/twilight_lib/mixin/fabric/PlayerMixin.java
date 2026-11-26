@@ -10,9 +10,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.EntityDimensions;
 
 @Mixin(Player.class)
 public abstract class PlayerMixin implements FabricPlayerExtensions {
@@ -99,18 +96,13 @@ public abstract class PlayerMixin implements FabricPlayerExtensions {
     }
 
     @Unique
-    public void twilight_lib$copyFrom(net.minecraft.world.entity.player.Player other) {
+    public void twilight_lib$copyFrom(Player other) {
         FabricPlayerExtensions extensions = (FabricPlayerExtensions) other;
         this.twilight_lib$morph.deserialize(extensions.twilight_lib$getMorph().serialize());
         this.twilight_lib$addons.deserialize(extensions.twilight_lib$getAddons().serialize());
         this.twilight_lib$trails.deserialize(extensions.twilight_lib$getTrails().serialize());
         this.twilight_lib$effects.deserialize(extensions.twilight_lib$getEffects().serialize());
         this.twilight_lib$modelVariant.deserialize(extensions.twilight_lib$getModelVariant().serialize());
-
-        // Merge persistent data
-        CompoundTag otherPersistentData = extensions.twilight_lib$getPersistentData();
-        if (otherPersistentData != null && !otherPersistentData.isEmpty()) {
-            this.twilight_lib$persistentData.merge(otherPersistentData);
-        }
+        this.twilight_lib$persistentData.merge(extensions.twilight_lib$getPersistentData());
     }
 }

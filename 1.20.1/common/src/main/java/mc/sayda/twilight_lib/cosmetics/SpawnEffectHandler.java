@@ -1,24 +1,27 @@
 package mc.sayda.twilight_lib.cosmetics;
 
 import com.mojang.logging.LogUtils;
+import dev.architectury.event.events.client.ClientTickEvent;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
-import net.fabricmc.api.Environment;
+import mc.sayda.twilight_lib.capabilities.IEffects;
+import mc.sayda.twilight_lib.config.TwilightConfig;
 import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import org.joml.Vector3f;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import dev.architectury.event.events.client.ClientTickEvent;
+import java.util.function.Consumer;
 
 /** Client-side particle bursts for spawn effects (login, respawn, dimension change). */
 @Environment(EnvType.CLIENT)
@@ -26,22 +29,16 @@ public class SpawnEffectHandler {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Random RANDOM = new Random();
-    // Thread-safe map to prevent ConcurrentModificationException from network
-    // thread
+    // Effects get scheduled from the network thread
     private static final Map<UUID, Integer> PENDING_EFFECTS = new ConcurrentHashMap<>();
     private static final Map<UUID, Integer> RETRY_COUNTS = new ConcurrentHashMap<>();
     private static final int MAX_RETRIES = 20;
 
     public static void init() {
-        ClientTickEvent.CLIENT_POST.register(mc -> {
-            onClientTick();
-        });
+        ClientTickEvent.CLIENT_POST.register(mc -> onClientTick());
     }
 
-    /**
-     * Clears all pending spawn effects.
-     * Called on client disconnect to prevent memory leaks and stale effects.
-     */
+    /** Drops all pending spawn effects. */
     public static void clear() {
         PENDING_EFFECTS.clear();
         RETRY_COUNTS.clear();
@@ -58,463 +55,229 @@ public class SpawnEffectHandler {
 
     /** Particle count, capped by the config limit if one is set. */
     private static int getClampedParticleCount(int baseCount) {
-        int maxParticles = mc.sayda.twilight_lib.config.TwilightConfig.MAX_EFFECT_PARTICLES_PER_PLAYER.get();
+        int maxParticles = TwilightConfig.MAX_EFFECT_PARTICLES_PER_PLAYER.get();
         if (maxParticles <= 0) {
             return baseCount; // 0 = unlimited
         }
         return Math.min(baseCount, maxParticles);
     }
 
-    /**
-     * Called by the network handler when effects are synced on spawn.
-     * Triggers on any spawn event: login, respawn after death, dimension change,
-     * etc.
-     */
+    /** Queues a spawn effect for a player. Called when effects sync on login, respawn or dimension change. */
     public static void scheduleSpawnEffect(UUID playerId) {
-        PENDING_EFFECTS.put(playerId, mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_EFFECT_DELAY_TICKS.get());
+        PENDING_EFFECTS.put(playerId, TwilightConfig.SPAWN_EFFECT_DELAY_TICKS.get());
         LOGGER.debug("Something good is going to happen. With sparkles! Scheduled spawn effect for player UUID: {}",
                 playerId);
     }
 
     private static void onClientTick() {
-        // Check if effects are enabled in config
-        if (!mc.sayda.twilight_lib.config.TwilightConfig.ENABLE_EFFECTS.get())
+        if (!TwilightConfig.ENABLE_EFFECTS.get())
             return;
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null)
             return;
 
-        // Process pending effects using computeIfPresent for thread-safe atomic updates
-        List<UUID> keys = new ArrayList<>(PENDING_EFFECTS.keySet());
-
-        for (UUID playerId : keys) {
+        for (UUID playerId : new ArrayList<>(PENDING_EFFECTS.keySet())) {
             PENDING_EFFECTS.computeIfPresent(playerId, (id, ticksLeft) -> {
-                if (ticksLeft <= 0) {
-                    Player player = mc.level.getPlayerByUUID(id);
-                    if (player == null) {
-                        // Retry logic for dimension transitions/loading delays
-                        int retries = RETRY_COUNTS.getOrDefault(id, 0);
-                        if (retries < MAX_RETRIES) {
-                            RETRY_COUNTS.put(id, retries + 1);
-                            return 5; // Wait 5 ticks before retrying
-                        }
-                        RETRY_COUNTS.remove(id);
-                        return null; // Give up
-                    }
+                if (ticksLeft > 0)
+                    return ticksLeft - 1;
 
-                    // Found player, trigger and cleanup
-                    RETRY_COUNTS.remove(id);
-                    if (!player.isInvisible()) {
-                        triggerSpawnEffects(player);
+                Player player = mc.level.getPlayerByUUID(id);
+                if (player == null) {
+                    // Not loaded yet (e.g. mid dimension change), try again in a few ticks
+                    int retries = RETRY_COUNTS.getOrDefault(id, 0);
+                    if (retries < MAX_RETRIES) {
+                        RETRY_COUNTS.put(id, retries + 1);
+                        return 5;
                     }
-                    return null; // Remove this entry
-                } else {
-                    return ticksLeft - 1; // Decrement counter atomically
+                    RETRY_COUNTS.remove(id);
+                    return null;
                 }
+
+                RETRY_COUNTS.remove(id);
+                if (!player.isInvisible()) {
+                    triggerSpawnEffects(player);
+                }
+                return null;
             });
         }
     }
 
     private static void triggerSpawnEffects(Player player) {
-        var effects = DataUtils.getEffectsData(player);
+        IEffects effects = DataUtils.getEffectsData(player);
         if (effects == null)
             return;
 
-        // Check which spawn effects are active and trigger them
-        if (effects.isEffectActive("spawn_ethereal")) {
-            try {
-                spawnEtherealEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn ethereal effect for {}",
-                        player.getName().getString(), e);
-            }
-        }
-        if (effects.isEffectActive("spawn_rainbow")) {
-            try {
-                spawnRainbowEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn rainbow effect for {}",
-                        player.getName().getString(), e);
-            }
-        }
-        if (effects.isEffectActive("spawn_portal")) {
-            try {
-                spawnPortalEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn portal effect for {}",
-                        player.getName().getString(), e);
-            }
-        }
-        if (effects.isEffectActive("spawn_frost")) {
-            try {
-                spawnFrostEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn frost effect for {}",
-                        player.getName().getString(), e);
-            }
-        }
-        if (effects.isEffectActive("spawn_flame")) {
-            try {
-                spawnFlameEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn flame effect for {}",
-                        player.getName().getString(), e);
-            }
-        }
-        if (effects.isEffectActive("spawn_nature")) {
-            try {
-                spawnNatureEffect(player);
-            } catch (Exception e) {
-                LOGGER.error("How did I?! Uuuughh! Failed to spawn nature effect for {}",
-                        player.getName().getString(), e);
-            }
+        playIfActive(effects, player, "spawn_ethereal", SpawnEffectHandler::spawnEtherealEffect);
+        playIfActive(effects, player, "spawn_rainbow", SpawnEffectHandler::spawnRainbowEffect);
+        playIfActive(effects, player, "spawn_portal", SpawnEffectHandler::spawnPortalEffect);
+        playIfActive(effects, player, "spawn_frost", SpawnEffectHandler::spawnFrostEffect);
+        playIfActive(effects, player, "spawn_flame", SpawnEffectHandler::spawnFlameEffect);
+        playIfActive(effects, player, "spawn_nature", SpawnEffectHandler::spawnNatureEffect);
+    }
+
+    private static void playIfActive(IEffects effects, Player player, String effectId, Consumer<Player> effect) {
+        if (!effects.isEffectActive(effectId))
+            return;
+
+        try {
+            effect.accept(player);
+        } catch (Exception e) {
+            LOGGER.error("How did I?! Uuuughh! Failed to play {} for {}", effectId, player.getName().getString(), e);
         }
     }
 
-    /**
-     * spawn_ethereal: Soul + portal + enchanting particles
-     * Purple and blue particles spiraling upward with soul particles at the center
-     */
+    private static Vec3 randomInCylinder(double maxRadius, double maxHeight) {
+        double angle = RANDOM.nextDouble() * Math.PI * 2;
+        double radius = RANDOM.nextDouble() * maxRadius;
+        double height = RANDOM.nextDouble() * maxHeight;
+        return new Vec3(Math.cos(angle) * radius, height, Math.sin(angle) * radius);
+    }
+
+    private static Vec3 randomNearCenter(double spread, double maxHeight) {
+        return new Vec3(jitter(spread), RANDOM.nextDouble() * maxHeight, jitter(spread));
+    }
+
+    /** Random value in [-scale / 2, scale / 2). */
+    private static double jitter(double scale) {
+        return (RANDOM.nextDouble() - 0.5) * scale;
+    }
+
+    private static void addParticle(Player player, ParticleOptions type, Vec3 at, double vx, double vy, double vz) {
+        player.level().addParticle(type, at.x, at.y, at.z, vx, vy, vz);
+    }
+
+    // Enchant and portal particles swirling up, with souls in the middle
     private static void spawnEtherealEffect(Player player) {
         Vec3 pos = player.position();
+        int count = getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get());
+        int centerCount = getClampedParticleCount(TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double centerRadius = TwilightConfig.SPAWN_CENTER_RADIUS.get();
+        double hVel = TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
+        double portalVel = hVel * 1.5;
 
-        // Cache particle counts to avoid repeated method calls
-        int particleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get());
-        int soulParticleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
-
-        // Spawn a beautiful ethereal burst
-        // Purple and blue particles spiraling upward
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double height = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = height;
-
-            // Purple enchanting sparkles
-            player.level().addParticle(
-                    ParticleTypes.ENCHANT,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5)
-                            * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get(),
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get(),
-                    (RANDOM.nextDouble() - 0.5)
-                            * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get());
-
-            // Blue portal particles
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius, maxHeight));
+            addParticle(player, ParticleTypes.ENCHANT, at, jitter(hVel), hVel, jitter(hVel));
             if (i % 2 == 0) {
-                player.level().addParticle(
-                        ParticleTypes.PORTAL,
-                        pos.x + offsetX,
-                        pos.y + offsetY,
-                        pos.z + offsetZ,
-                        (RANDOM.nextDouble() - 0.5)
-                                * (mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get() * 1.5),
-                        mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get() * 1.5,
-                        (RANDOM.nextDouble() - 0.5)
-                                * (mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get() * 1.5));
+                addParticle(player, ParticleTypes.PORTAL, at, jitter(portalVel), portalVel, jitter(portalVel));
             }
         }
 
-        // Add soul particles at the center
-        for (int i = 0; i < soulParticleCount; i++) {
-            double offsetX = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-            double offsetY = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double offsetZ = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-
-            player.level().addParticle(
-                    ParticleTypes.SOUL,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    0,
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get(),
-                    0);
+        for (int i = 0; i < centerCount; i++) {
+            addParticle(player, ParticleTypes.SOUL, pos.add(randomNearCenter(centerRadius, maxRadius)), 0, vVel, 0);
         }
     }
 
-    /**
-     * spawn_rainbow: Rainbow cycling particles
-     * Actual rainbow-colored dust particles in RGB spectrum
-     */
     private static void spawnRainbowEffect(Player player) {
         Vec3 pos = player.position();
+        int count = getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double hVel = TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
 
-        // Cache particle count to avoid repeated method calls
-        int particleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get());
-
-        // Rainbow colors: Red -> Orange -> Yellow -> Green -> Blue -> Purple
         Vector3f[] rainbowColors = {
-                new Vector3f(1.0f, 0.0f, 0.0f), // Red
-                new Vector3f(1.0f, 0.5f, 0.0f), // Orange
-                new Vector3f(1.0f, 1.0f, 0.0f), // Yellow
-                new Vector3f(0.0f, 1.0f, 0.0f), // Green
-                new Vector3f(0.0f, 0.5f, 1.0f), // Blue
-                new Vector3f(0.5f, 0.0f, 1.0f) // Purple
+                new Vector3f(1.0f, 0.0f, 0.0f), // red
+                new Vector3f(1.0f, 0.5f, 0.0f), // orange
+                new Vector3f(1.0f, 1.0f, 0.0f), // yellow
+                new Vector3f(0.0f, 1.0f, 0.0f), // green
+                new Vector3f(0.0f, 0.5f, 1.0f), // blue
+                new Vector3f(0.5f, 0.0f, 1.0f) // purple
         };
 
-        // Create rainbow burst with colored dust particles
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double height = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = height;
-
-            // Cycle through rainbow colors
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius, maxHeight));
             Vector3f color = rainbowColors[i % rainbowColors.length];
-            DustParticleOptions dustOptions = new DustParticleOptions(color, 1.0f);
-
-            player.level().addParticle(
-                    dustOptions,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5)
-                            * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get(),
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get(),
-                    (RANDOM.nextDouble() - 0.5)
-                            * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_HORIZONTAL.get());
+            addParticle(player, new DustParticleOptions(color, 1.0f), at, jitter(hVel), vVel, jitter(hVel));
         }
     }
 
-    /**
-     * spawn_portal: End portal particles with reverse gravity
-     * Mysterious void-themed particles floating upward from the ground
-     */
+    // Reverse portal particles rising off the ground, plus some dragon breath
     private static void spawnPortalEffect(Player player) {
         Vec3 pos = player.position();
+        int count = (int) (getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get()) * 1.5);
+        int centerCount = getClampedParticleCount(TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double centerRadius = TwilightConfig.SPAWN_CENTER_RADIUS.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
 
-        // Cache particle counts to avoid repeated method calls
-        int particleCount = (int) (getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get()) * 1.5);
-        int soulParticleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
-
-        // End portal particles rising from below
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get()
-                    * 1.2;
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = RANDOM.nextDouble() * 0.5; // Start near ground
-
-            player.level().addParticle(
-                    ParticleTypes.REVERSE_PORTAL,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    0,
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get() * 2,
-                    0);
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius * 1.2, 0.5));
+            addParticle(player, ParticleTypes.REVERSE_PORTAL, at, 0, vVel * 2, 0);
         }
 
-        // Add some dragon breath for extra mystique
-        for (int i = 0; i < soulParticleCount; i++) {
-            double offsetX = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-            double offsetY = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get()
-                    * 0.5;
-            double offsetZ = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-
-            player.level().addParticle(
-                    ParticleTypes.DRAGON_BREATH,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    0,
-                    0.05,
-                    0);
+        for (int i = 0; i < centerCount; i++) {
+            Vec3 at = pos.add(randomNearCenter(centerRadius, maxHeight * 0.5));
+            addParticle(player, ParticleTypes.DRAGON_BREATH, at, 0, 0.05, 0);
         }
     }
 
-    /**
-     * spawn_frost: Snowflake particles
-     * Icy winter-themed particles with snowflakes and white sparkles
-     */
     private static void spawnFrostEffect(Player player) {
         Vec3 pos = player.position();
+        int count = getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
 
-        // Cache particle count to avoid repeated method calls
-        int particleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get());
-
-        // Snowflakes falling and floating around
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double height = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = height;
-
-            // Snowflakes
-            player.level().addParticle(
-                    ParticleTypes.SNOWFLAKE,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5) * 0.05,
-                    -0.05,
-                    (RANDOM.nextDouble() - 0.5) * 0.05);
-
-            // White sparkles
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius, maxHeight));
+            addParticle(player, ParticleTypes.SNOWFLAKE, at, jitter(0.05), -0.05, jitter(0.05));
             if (i % 3 == 0) {
-                player.level().addParticle(
-                        ParticleTypes.WAX_OFF,
-                        pos.x + offsetX,
-                        pos.y + offsetY,
-                        pos.z + offsetZ,
-                        (RANDOM.nextDouble() - 0.5) * 0.1,
-                        mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get(),
-                        (RANDOM.nextDouble() - 0.5) * 0.1);
+                addParticle(player, ParticleTypes.WAX_OFF, at, jitter(0.1), vVel, jitter(0.1));
             }
         }
     }
 
-    /**
-     * spawn_flame: Soul fire particles
-     * Blazing fire-themed particles with soul flames and sparks
-     */
+    // Soul fire with the odd lava spark, and smoke from the middle
     private static void spawnFlameEffect(Player player) {
         Vec3 pos = player.position();
+        int count = getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get());
+        int centerCount = getClampedParticleCount(TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double centerRadius = TwilightConfig.SPAWN_CENTER_RADIUS.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
 
-        // Cache particle counts to avoid repeated method calls
-        int particleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get());
-        int soulParticleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
-
-        // Soul fire burst
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double height = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = height * 0.5; // Keep flames lower
-
-            // Soul fire flames
-            player.level().addParticle(
-                    ParticleTypes.SOUL_FIRE_FLAME,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5) * 0.05,
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get() * 1.5,
-                    (RANDOM.nextDouble() - 0.5) * 0.05);
-
-            // Add some lava sparks
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius, maxHeight * 0.5)); // keep flames low
+            addParticle(player, ParticleTypes.SOUL_FIRE_FLAME, at, jitter(0.05), vVel * 1.5, jitter(0.05));
             if (i % 4 == 0) {
-                player.level().addParticle(
-                        ParticleTypes.LAVA,
-                        pos.x + offsetX,
-                        pos.y + offsetY,
-                        pos.z + offsetZ,
-                        (RANDOM.nextDouble() - 0.5) * 0.2,
-                        mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get(),
-                        (RANDOM.nextDouble() - 0.5) * 0.2);
+                addParticle(player, ParticleTypes.LAVA, at, jitter(0.2), vVel, jitter(0.2));
             }
         }
 
-        // Smoke rising from the center
-        for (int i = 0; i < soulParticleCount; i++) {
-            double offsetX = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-            double offsetY = RANDOM.nextDouble();
-            double offsetZ = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get();
-
-            player.level().addParticle(
-                    ParticleTypes.LARGE_SMOKE,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    0,
-                    mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get() * 0.5,
-                    0);
+        for (int i = 0; i < centerCount; i++) {
+            Vec3 at = pos.add(randomNearCenter(centerRadius, 1.0));
+            addParticle(player, ParticleTypes.LARGE_SMOKE, at, 0, vVel * 0.5, 0);
         }
     }
 
-    /**
-     * spawn_nature: Spore blossom particles
-     * Natural floral-themed particles with spores and happy villager particles
-     */
+    // Spore blossoms and green sparkles, with cherry leaves falling in the middle
     private static void spawnNatureEffect(Player player) {
         Vec3 pos = player.position();
+        int count = getClampedParticleCount(TwilightConfig.SPAWN_PARTICLE_COUNT.get());
+        int centerCount = getClampedParticleCount(TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
+        double maxRadius = TwilightConfig.SPAWN_MAX_RADIUS.get();
+        double maxHeight = TwilightConfig.SPAWN_MAX_HEIGHT.get();
+        double centerRadius = TwilightConfig.SPAWN_CENTER_RADIUS.get();
+        double vVel = TwilightConfig.SPAWN_VELOCITY_VERTICAL.get();
 
-        // Cache particle counts to avoid repeated method calls
-        int particleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_PARTICLE_COUNT.get());
-        int soulParticleCount = getClampedParticleCount(
-                mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_SOUL_PARTICLE_COUNT.get());
-
-        // Spore blossom particles floating around
-        for (int i = 0; i < particleCount; i++) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double radius = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_RADIUS.get();
-            double height = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-
-            double offsetX = Math.cos(angle) * radius;
-            double offsetZ = Math.sin(angle) * radius;
-            double offsetY = height;
-
-            // Spore blossom particles
-            player.level().addParticle(
-                    ParticleTypes.SPORE_BLOSSOM_AIR,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5) * 0.05,
-                    -0.02,
-                    (RANDOM.nextDouble() - 0.5) * 0.05);
-
-            // Happy villager particles (green sparkles)
+        for (int i = 0; i < count; i++) {
+            Vec3 at = pos.add(randomInCylinder(maxRadius, maxHeight));
+            addParticle(player, ParticleTypes.SPORE_BLOSSOM_AIR, at, jitter(0.05), -0.02, jitter(0.05));
             if (i % 2 == 0) {
-                player.level().addParticle(
-                        ParticleTypes.HAPPY_VILLAGER,
-                        pos.x + offsetX,
-                        pos.y + offsetY,
-                        pos.z + offsetZ,
-                        (RANDOM.nextDouble() - 0.5) * 0.1,
-                        mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_VELOCITY_VERTICAL.get(),
-                        (RANDOM.nextDouble() - 0.5) * 0.1);
+                addParticle(player, ParticleTypes.HAPPY_VILLAGER, at, jitter(0.1), vVel, jitter(0.1));
             }
         }
 
-        // Cherry leaves falling in the center
-        for (int i = 0; i < soulParticleCount; i++) {
-            double offsetX = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get() * 2;
-            double offsetY = RANDOM.nextDouble() * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_MAX_HEIGHT.get();
-            double offsetZ = (RANDOM.nextDouble() - 0.5)
-                    * mc.sayda.twilight_lib.config.TwilightConfig.SPAWN_CENTER_RADIUS.get() * 2;
-
-            player.level().addParticle(
-                    ParticleTypes.CHERRY_LEAVES,
-                    pos.x + offsetX,
-                    pos.y + offsetY,
-                    pos.z + offsetZ,
-                    (RANDOM.nextDouble() - 0.5) * 0.05,
-                    -0.05,
-                    (RANDOM.nextDouble() - 0.5) * 0.05);
+        for (int i = 0; i < centerCount; i++) {
+            Vec3 at = pos.add(randomNearCenter(centerRadius * 2, maxHeight));
+            addParticle(player, ParticleTypes.CHERRY_LEAVES, at, jitter(0.05), -0.05, jitter(0.05));
         }
     }
 }

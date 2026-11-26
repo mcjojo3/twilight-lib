@@ -1,33 +1,17 @@
 package mc.sayda.twilight_lib.cosmetics;
 
-/**
- * Categories for cosmetic effects.
- * Players can only have ONE effect active per category at a time.
- * This prevents visual clutter (e.g., all 6 spawn effects triggering simultaneously).
- */
+/** Effect categories. A player can have one active effect per category, so they don't pile up. */
 public enum EffectCategory {
-    /**
-     * Spawn effects - triggered on login, respawn, dimension change
-     * (Only one spawn effect can be active at a time)
-     */
+    /** Plays on login, respawn and dimension change. */
     SPAWN("Spawn Effects"),
 
-    /**
-     * Crafting effects - triggered when crafting items
-     * (Only one crafting effect can be active at a time)
-     */
+    /** Plays when crafting. */
     CRAFTING("Crafting Effects"),
 
-    /**
-     * Combat effects - triggered during combat
-     * (Only one combat effect can be active at a time)
-     */
+    /** Plays during combat. */
     COMBAT("Combat Effects"),
 
-    /**
-     * Ambient effects - passive aura effects around the player
-     * (Only one ambient effect can be active at a time)
-     */
+    /** Constant aura around the player. */
     AMBIENT("Ambient Effects");
 
     private final String displayName;

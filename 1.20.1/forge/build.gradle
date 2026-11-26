@@ -33,7 +33,6 @@ dependencies {
 
     common(project(path: ":1.20.1:common", configuration: "namedElements")) { transitive = false }
     shadowCommon(project(path: ":1.20.1:common", configuration: "transformProductionForge")) { transitive = false }
-
 }
 
 processResources {

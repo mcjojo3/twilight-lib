@@ -6,11 +6,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Registry of all available cosmetic effects.
- * Each effect has a unique ID, description, and category.
- * Players can only have ONE effect active per category at a time.
- */
+/** All cosmetic effects. A player can have one active effect per category. */
 public enum EffectType {
     SPAWN_ETHEREAL("spawn_ethereal", "Ethereal particle burst (soul + portal + enchanting particles)",
             EffectCategory.SPAWN, Set.of()),
@@ -29,13 +25,11 @@ public enum EffectType {
     private final EffectCategory category;
     private final Set<String> modTags; // Required mod IDs (empty = always load)
 
-    // Cached ID-to-EffectType lookup map for O(1) performance instead of O(n)
     private static final Map<String, EffectType> ID_CACHE = new HashMap<>();
 
     static {
+        // Availability is checked later through isAvailable(), since config may not be loaded yet
         for (EffectType type : values()) {
-            // Register all effects - availability is checked via isAvailable() when needed
-            // This prevents early initialization issues where config isn't loaded yet
             ID_CACHE.put(type.id, type);
         }
     }
@@ -59,25 +53,17 @@ public enum EffectType {
         return category;
     }
 
-    /**
-     * Get the mod tags for this effect.
-     * 
-     * @return Set of required mod IDs (empty = always available)
-     */
+    /** Mod ids this effect needs; empty means it's always available. */
     public Set<String> getModTags() {
         return modTags;
     }
 
-    /**
-     * Check if this effect is available based on loaded mods.
-     * 
-     * @return true if this effect should be accessible
-     */
+    /** Whether the mods this effect needs are loaded. */
     public boolean isAvailable() {
         return ModRequirement.shouldLoad(modTags);
     }
 
-    /** Finds an effect by id, or null if it doesn't exist or its mods aren't loaded. */
+    /** Finds an effect by id (optionally namespaced), or null if there is none. */
     @Nullable
     public static EffectType fromId(String id) {
         EffectType type = ID_CACHE.get(id);

@@ -25,10 +25,9 @@ public class TeemoHatModel<T extends Entity> extends BaseAddonModel<T> {
         PartDefinition partdefinition = meshdefinition.getRoot();
 
         PartDefinition Head = partdefinition.addOrReplaceChild("Head",
-                CubeListBuilder.create().texOffs(32, 0).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 8.0F, 8.0F,
-                        new CubeDeformation(0.5F))
-                .texOffs(0, 0).addBox(-3.5F, -7.5F, -3.5F, 7.0F, 7.0F, 7.0F,
-                        new CubeDeformation(0.5F)),
+                CubeListBuilder.create()
+                        .texOffs(32, 0).addBox(-4.0F, -8.0F, -4.0F, 8.0F, 8.0F, 8.0F, new CubeDeformation(0.5F))
+                        .texOffs(0, 0).addBox(-3.5F, -7.5F, -3.5F, 7.0F, 7.0F, 7.0F, new CubeDeformation(0.5F)),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);

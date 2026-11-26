@@ -2,7 +2,6 @@ package mc.sayda.twilight_lib.mixin;
 
 import mc.sayda.twilight_lib.ModAttributes;
 import net.minecraft.world.Container;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -56,18 +55,6 @@ public abstract class AbstractContainerMenuMixin {
                 return false;
             }
 
-            EquipmentSlot equipmentSlot = switch (slot.getContainerSlot()) {
-                case 39 -> EquipmentSlot.HEAD;
-                case 38 -> EquipmentSlot.CHEST;
-                case 37 -> EquipmentSlot.LEGS;
-                case 36 -> EquipmentSlot.FEET;
-                default -> null;
-            };
-
-            if (equipmentSlot == null) {
-                return false;
-            }
-
             AttributeInstance attributeInstance = switch (armorItem.getType()) {
                 case HELMET -> player.getAttribute(ModAttributes.ALLOW_HELMET.get());
                 case CHESTPLATE -> player.getAttribute(ModAttributes.ALLOW_CHESTPLATE.get());
@@ -75,10 +62,7 @@ public abstract class AbstractContainerMenuMixin {
                 case BOOTS -> player.getAttribute(ModAttributes.ALLOW_BOOTS.get());
                 default -> null;
             };
-
-            if (attributeInstance != null && attributeInstance.getValue() == 0.0) {
-                return true;
-            }
+            return attributeInstance != null && attributeInstance.getValue() == 0.0;
         }
         return false;
     }

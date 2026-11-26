@@ -6,6 +6,7 @@ import mc.sayda.twilight_lib.capabilities.IEffects;
 import mc.sayda.twilight_lib.capabilities.IModelVariant;
 import mc.sayda.twilight_lib.capabilities.IMorph;
 import mc.sayda.twilight_lib.capabilities.ITrails;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 
 public class DataUtilsImpl {
@@ -29,7 +30,7 @@ public class DataUtilsImpl {
         return player.getAttachedOrCreate(FabricModAttachments.MODEL_VARIANT);
     }
 
-    public static net.minecraft.nbt.CompoundTag getPersistentData(Player player) {
+    public static CompoundTag getPersistentData(Player player) {
         return player.getAttachedOrCreate(FabricModAttachments.PERSISTENT_DATA);
     }
 }

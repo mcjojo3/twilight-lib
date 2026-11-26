@@ -1,65 +1,48 @@
 package mc.sayda.twilight_lib.capabilities;
 
+import mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.Optional;
 
 /** Player model variant override (classic or slim arms). */
 public interface IModelVariant extends ISerializableData {
-    /**
-     * Get the active model variant.
-     * 
-     * @return Optional containing the active variant, or empty if using default
-     */
-    java.util.Optional<mc.sayda.twilight_lib.api.model_variant.IModelVariant> getVariant();
+    // The api type shares this interface's name, so it stays fully qualified here
+    /** The active variant, or empty if the skin's default is used. */
+    Optional<mc.sayda.twilight_lib.api.model_variant.IModelVariant> getVariant();
 
     /** Sets the model variant, or clears it with an empty Optional. */
-    void setVariant(java.util.Optional<mc.sayda.twilight_lib.api.model_variant.IModelVariant> variant);
+    void setVariant(Optional<mc.sayda.twilight_lib.api.model_variant.IModelVariant> variant);
 
-    /**
-     * Get the current model variant name.
-     * 
-     * @return "steve" or "alex" (lowercase)
-     */
+    /** The variant's name, such as "steve" or "alex", or "none" if not set. */
     default String getModelVariant() {
         return getVariant().map(v -> v.getId().getPath()).orElse("none");
     }
 
-    /**
-     * Set the model variant by name.
-     * 
-     * @param variant "steve" or "alex" (case-insensitive)
-     */
+    /** Sets the variant by name (case-insensitive). Null or "none" clears it. */
     default void setModelVariant(String variant) {
         if (variant == null || variant.equalsIgnoreCase("none")) {
             clearCustomVariant();
             return;
         }
-        setVariant(mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry.getInstance().get(
-                new net.minecraft.resources.ResourceLocation("twilight_lib", variant.toLowerCase())));
+        setVariant(IModelVariantRegistry.getInstance().get(
+                new ResourceLocation("twilight_lib", variant.toLowerCase())));
     }
 
-    /**
-     * Check if a custom model variant is set (overriding the default).
-     * 
-     * @return true if model variant is explicitly set, false if using default
-     */
+    /** Whether a variant is set, overriding the skin's default. */
     default boolean hasCustomVariant() {
         return getVariant().isPresent();
     }
 
-    /**
-     * Clear custom model variant, reverting to default (based on skin).
-     */
+    /** Goes back to the skin's default variant. */
     default void clearCustomVariant() {
-        setVariant(java.util.Optional.empty());
+        setVariant(Optional.empty());
     }
 
-    /**
-     * Serialize to NBT for persistent storage.
-     */
+    @Override
     CompoundTag serialize();
 
-    /**
-     * Deserialize from NBT.
-     */
+    @Override
     void deserialize(CompoundTag tag);
 }

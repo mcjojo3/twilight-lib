@@ -32,11 +32,7 @@ public class InventoryMenuMixin {
             };
 
             if (attributeInstance != null && attributeInstance.getValue() == 0.0) {
-                // If it's an armor item and we're disallowed, block shift-clicking if it would
-                // go into an armor slot
-                // In InventoryMenu, slots 36-39 are armor. quickMoveStack for inventory slots
-                // (9-35, 0-8)
-                // would try to move them to armor slots if they fit.
+                // Stop shift-click from moving restricted armor onto the player
                 if (index < 36 || index > 39) {
                     cir.setReturnValue(ItemStack.EMPTY);
                 }

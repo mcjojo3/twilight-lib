@@ -11,23 +11,17 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
-import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 import dev.architectury.event.events.client.ClientTickEvent;
 
-/**
- * Client-side ambient effect handler.
- * Renders continuous particle effects around players (e.g., circles at feet).
- */
+/** Client-side ambient particles that follow players around, like the flame ring at their feet. */
 public class AmbientEffectHandler {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static int cachedParticlesPerTick = 10;
 
     public static void init() {
-        ClientTickEvent.CLIENT_POST.register(mc -> {
-            onClientTick();
-        });
+        ClientTickEvent.CLIENT_POST.register(mc -> onClientTick());
     }
 
     private static void onClientTick() {
@@ -35,18 +29,12 @@ public class AmbientEffectHandler {
         if (mc.level == null || mc.isPaused())
             return;
 
-        // Cache config value once per tick (instead of per-player per-effect)
         cachedParticlesPerTick = TwilightConfig.AMBIENT_PARTICLES_PER_TICK.get();
 
-        // Get all players in the client level (only includes players sent by server -
-        // typically within tracking range)
-        List<AbstractClientPlayer> players = mc.level.players();
-
-        for (AbstractClientPlayer player : players) {
-            if (player == null || player.isInvisible())
+        for (AbstractClientPlayer player : mc.level.players()) {
+            if (player.isInvisible())
                 continue;
 
-            // Check if player has ambient effects active
             var effects = DataUtils.getEffectsData(player);
             if (effects == null)
                 continue;
@@ -74,34 +62,22 @@ public class AmbientEffectHandler {
             ParticleOptions secondaryParticle, double secondaryVelocity,
             double secondaryProbability) {
         Vec3 playerPos = player.position();
+        double radius = TwilightConfig.AMBIENT_CIRCLE_RADIUS.get();
+        double y = playerPos.y + TwilightConfig.AMBIENT_HEIGHT_OFFSET.get();
 
-        // Spawn particles in a circle around the player's feet (using cached config
-        // value)
         for (int i = 0; i < cachedParticlesPerTick; i++) {
-            // Random angle for this particle
             double angle = ThreadLocalRandom.current().nextDouble() * 2 * Math.PI;
+            double x = playerPos.x + Math.cos(angle) * radius;
+            double z = playerPos.z + Math.sin(angle) * radius;
 
-            // Calculate position on the circle
-            double offsetX = Math.cos(angle) * TwilightConfig.AMBIENT_CIRCLE_RADIUS.get();
-            double offsetZ = Math.sin(angle) * TwilightConfig.AMBIENT_CIRCLE_RADIUS.get();
-
-            double x = playerPos.x + offsetX;
-            double y = playerPos.y + TwilightConfig.AMBIENT_HEIGHT_OFFSET.get();
-            double z = playerPos.z + offsetZ;
-
-            // Spawn primary particle
             level.addParticle(mainParticle, x, y, z, 0.0, mainVelocity, 0.0);
 
-            // Add secondary particles if configured
             if (secondaryParticle != null && ThreadLocalRandom.current().nextDouble() < secondaryProbability) {
                 level.addParticle(secondaryParticle, x, y, z, 0.0, secondaryVelocity, 0.0);
             }
         }
     }
 
-    /**
-     * Renders a continuous flame circle around the player's feet
-     */
     private static void renderFlameCircle(AbstractClientPlayer player, Level level) {
         renderParticleCircle(player, level,
                 ParticleTypes.FLAME, TwilightConfig.AMBIENT_FLAME_VELOCITY.get(),
@@ -109,9 +85,6 @@ public class AmbientEffectHandler {
                 TwilightConfig.AMBIENT_SMALL_FLAME_CHANCE.get());
     }
 
-    /**
-     * Renders a continuous frost circle around the player's feet
-     */
     private static void renderFrostCircle(AbstractClientPlayer player, Level level) {
         renderParticleCircle(player, level,
                 ParticleTypes.SNOWFLAKE, TwilightConfig.AMBIENT_SNOW_VELOCITY.get(),

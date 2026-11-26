@@ -1,6 +1,7 @@
 package mc.sayda.twilight_lib.mixin;
 
 import mc.sayda.twilight_lib.ModAttributes;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -20,14 +21,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class ArmorItemMixin {
 
     @Inject(method = "use", at = @At("HEAD"), cancellable = true)
-    private void twilight$onUse(Level level, Player player, net.minecraft.world.InteractionHand hand,
-            CallbackInfoReturnable<net.minecraft.world.InteractionResultHolder<ItemStack>> cir) {
+    private void twilight$onUse(Level level, Player player, InteractionHand hand,
+            CallbackInfoReturnable<InteractionResultHolder<ItemStack>> cir) {
         ItemStack stack = player.getItemInHand(hand);
+        if (stack.getItem() instanceof ArmorItem armorItem && twilight$isBlocked(player, armorItem)) {
+            cir.setReturnValue(InteractionResultHolder.fail(stack));
+        }
+    }
 
-        if (!(stack.getItem() instanceof ArmorItem armorItem)) {
+    @Redirect(method = "dispenseArmor", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V"), require = 0)
+    private static void twilight$redirectSetItemSlot(LivingEntity entity, EquipmentSlot slot, ItemStack stack) {
+        if (entity instanceof Player player && stack.getItem() instanceof ArmorItem armorItem
+                && twilight$isBlocked(player, armorItem)) {
             return;
         }
+        entity.setItemSlot(slot, stack);
+    }
 
+    @Unique
+    private static boolean twilight$isBlocked(Player player, ArmorItem armorItem) {
         AttributeInstance attributeInstance = switch (armorItem.getType()) {
             case HELMET -> player.getAttribute(ModAttributes.ALLOW_HELMET.get());
             case CHESTPLATE -> player.getAttribute(ModAttributes.ALLOW_CHESTPLATE.get());
@@ -35,32 +47,6 @@ public class ArmorItemMixin {
             case BOOTS -> player.getAttribute(ModAttributes.ALLOW_BOOTS.get());
             default -> null;
         };
-
-        if (attributeInstance != null && attributeInstance.getValue() == 0.0) {
-            cir.setReturnValue(InteractionResultHolder.fail(stack));
-        }
-    }
-
-    @Unique
-    private static void twilight$redirectSetItemSlotBody(LivingEntity entity, EquipmentSlot slot, ItemStack stack) {
-        if (entity instanceof Player player && stack.getItem() instanceof ArmorItem armorItem) {
-            AttributeInstance attributeInstance = switch (armorItem.getType()) {
-                case HELMET -> player.getAttribute(ModAttributes.ALLOW_HELMET.get());
-                case CHESTPLATE -> player.getAttribute(ModAttributes.ALLOW_CHESTPLATE.get());
-                case LEGGINGS -> player.getAttribute(ModAttributes.ALLOW_LEGGINGS.get());
-                case BOOTS -> player.getAttribute(ModAttributes.ALLOW_BOOTS.get());
-                default -> null;
-            };
-
-            if (attributeInstance != null && attributeInstance.getValue() == 0.0) {
-                return; // Block equipping
-            }
-        }
-        entity.setItemSlot(slot, stack);
-    }
-
-    @Redirect(method = "dispenseArmor", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setItemSlot(Lnet/minecraft/world/entity/EquipmentSlot;Lnet/minecraft/world/item/ItemStack;)V"), require = 0)
-    private static void twilight$redirectSetItemSlot(LivingEntity entity, EquipmentSlot slot, ItemStack stack) {
-        twilight$redirectSetItemSlotBody(entity, slot, stack);
+        return attributeInstance != null && attributeInstance.getValue() == 0.0;
     }
 }

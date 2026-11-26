@@ -5,9 +5,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 
-/**
- * Default implementation of IMorph for standard Minecraft entity types.
- */
+/** Morph into any registered entity type. */
 public class VanillaMorph implements IMorph {
     private final ResourceLocation id;
     private final EntityType<?> type;

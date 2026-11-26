@@ -1,8 +1,8 @@
 package mc.sayda.twilight_lib.capabilities.forge;
 
 import mc.sayda.twilight_lib.capabilities.*;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 
 public class DataUtilsImpl {
     public static IMorph getMorphData(Player player) {

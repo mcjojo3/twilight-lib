@@ -1,7 +1,8 @@
 package mc.sayda.twilight_lib;
 
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.player.Player;
 
 public class TwilightEventHandler {
 
@@ -16,7 +17,7 @@ public class TwilightEventHandler {
         if (attr != null && attr.getValue() > 0) {
             boolean canFly = !player.onGround()
                     && !player.isInWater()
-                    && !player.hasEffect(net.minecraft.world.effect.MobEffects.LEVITATION);
+                    && !player.hasEffect(MobEffects.LEVITATION);
             if (canFly) {
                 player.startFallFlying();
                 return true;

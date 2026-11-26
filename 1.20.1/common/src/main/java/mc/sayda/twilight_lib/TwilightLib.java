@@ -4,26 +4,37 @@ import com.mojang.logging.LogUtils;
 import dev.architectury.event.events.common.CommandRegistrationEvent;
 import dev.architectury.event.events.common.PlayerEvent;
 import dev.architectury.event.events.common.TickEvent;
+import mc.sayda.twilight_lib.addon.AddonLogicalInit;
+import mc.sayda.twilight_lib.addon.AddonRegistry;
+import mc.sayda.twilight_lib.capabilities.DataUtils;
 import mc.sayda.twilight_lib.capabilities.IAddons;
 import mc.sayda.twilight_lib.capabilities.IEffects;
 import mc.sayda.twilight_lib.capabilities.IModelVariant;
 import mc.sayda.twilight_lib.capabilities.IMorph;
+import mc.sayda.twilight_lib.capabilities.ISerializableData;
 import mc.sayda.twilight_lib.capabilities.ITrails;
-import mc.sayda.twilight_lib.capabilities.DataUtils;
 import mc.sayda.twilight_lib.commands.CosmeticsCommand;
 import mc.sayda.twilight_lib.commands.TwilightLibCommands;
 import mc.sayda.twilight_lib.config.TwilightConfig;
+import mc.sayda.twilight_lib.cosmetics.CosmeticManager;
 import mc.sayda.twilight_lib.cosmetics.ModRequirement;
+import mc.sayda.twilight_lib.entity.ModEntities;
+import mc.sayda.twilight_lib.entity.ModEntityAttributes;
+import mc.sayda.twilight_lib.model_variant.ModelVariantRegistry;
+import mc.sayda.twilight_lib.morph.MorphRegistry;
 import mc.sayda.twilight_lib.network.NetworkHandler;
 import mc.sayda.twilight_lib.network.SyncAddonsPacket;
 import mc.sayda.twilight_lib.network.SyncEffectsPacket;
 import mc.sayda.twilight_lib.network.SyncModelVariantPacket;
 import mc.sayda.twilight_lib.network.SyncMorphPacket;
 import mc.sayda.twilight_lib.network.SyncTrailsPacket;
+import mc.sayda.twilight_lib.particle.ModParticles;
 import mc.sayda.twilight_lib.supporter.SupporterService;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 
@@ -31,15 +42,10 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Main mod class for Twilight Lib (Common)
- * Handles initialization and event registration using Architectury API.
- */
 public class TwilightLib {
     public static final String MODID = "twilight_lib";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    // Delayed task scheduler
     private static final Map<UUID, DelayedSyncTask> pendingTasks = new ConcurrentHashMap<>();
     private static final AtomicLong serverTicks = new AtomicLong(0);
 
@@ -56,84 +62,60 @@ public class TwilightLib {
     public static void init() {
         LOGGER.info("Yes! This'll be fun! Right? Twilight Lib is loading...");
 
-        // Detect loaded mods
         ModRequirement.detectMods();
-        LOGGER.info("Twilight Lib: Detected {} active integration mods.",
-                mc.sayda.twilight_lib.cosmetics.ModRequirement.getLoadedMods().size());
+        LOGGER.info("Twilight Lib: Detected {} active integration mods.", ModRequirement.getLoadedMods().size());
 
-        // Initialize Registries
-        mc.sayda.twilight_lib.network.NetworkHandler.register();
-        mc.sayda.twilight_lib.entity.ModEntities.register();
-        mc.sayda.twilight_lib.particle.ModParticles.register();
-        mc.sayda.twilight_lib.ModAttributes.register();
+        NetworkHandler.register();
+        ModEntities.register();
+        ModParticles.register();
+        ModAttributes.register();
         LOGGER.info("Twilight Lib: Core registries initialized.");
 
-        // Initialize Attributes and Events
-        mc.sayda.twilight_lib.entity.ModEntityAttributes.register();
-        mc.sayda.twilight_lib.TwilightEventHandler.init();
+        ModEntityAttributes.register();
+        TwilightEventHandler.init();
 
-        // Initialize API registries
-        mc.sayda.twilight_lib.addon.AddonRegistry.getInstance();
-        mc.sayda.twilight_lib.addon.AddonLogicalInit.init();
-        mc.sayda.twilight_lib.morph.MorphRegistry.getInstance();
-        mc.sayda.twilight_lib.model_variant.ModelVariantRegistry.getInstance();
+        AddonRegistry.getInstance();
+        AddonLogicalInit.init();
+        MorphRegistry.getInstance();
+        ModelVariantRegistry.getInstance();
 
-        // API registries initialized above
-
-        // Register Commands
         CommandRegistrationEvent.EVENT.register((dispatcher, registry, selection) -> {
             TwilightLibCommands.registerCommands(dispatcher);
             CosmeticsCommand.registerCommands(dispatcher);
         });
 
-        // Player Events
         PlayerEvent.PLAYER_JOIN.register(TwilightLib::onPlayerLogin);
         PlayerEvent.PLAYER_QUIT.register(TwilightLib::onPlayerLogout);
-        PlayerEvent.PLAYER_CLONE.register((oldPlayer, newPlayer, wonGame) -> {
-            onPlayerClone(oldPlayer, newPlayer, !wonGame);
-        });
-        PlayerEvent.CHANGE_DIMENSION.register((player, oldLevel, newLevel) -> {
-            onPlayerChangedDimension(player, oldLevel, newLevel);
-        });
+        PlayerEvent.PLAYER_CLONE.register((oldPlayer, newPlayer, wonGame) -> onPlayerClone(oldPlayer, newPlayer));
+        PlayerEvent.CHANGE_DIMENSION.register(TwilightLib::onPlayerChangedDimension);
 
-        // Entity Events
-        // (StartTracking and PlayerRespawn are handled by platform-specific event
-        // handlers due to API differences)
-
-        // Tick Events
+        // Start tracking and respawn are hooked from the platform modules
         TickEvent.SERVER_POST.register(TwilightLib::onServerTick);
 
-        // Fetch support data (async)
         SupporterService.fetchSupporters();
 
         LOGGER.info("Hi! My name is Zoe. Twilight Lib initialized (Common).");
     }
 
     private static void processSupporterCosmetics(ServerPlayer player) {
-        if (player == null)
-            return;
+        // Player data must only be touched on the server thread
+        SupporterService.fetchSupporters().thenAccept(v -> player.server.execute(() -> {
+            if (player.isRemoved())
+                return;
 
-        SupporterService.fetchSupporters().thenAccept(v -> {
-            player.server.execute(() -> {
-                if (player.isRemoved())
-                    return;
-
-                mc.sayda.twilight_lib.cosmetics.CosmeticManager.resyncAll(player);
-                LOGGER.info("Twilight Lib: Processed cosmetics for supporter {}", player.getGameProfile().getName());
-            });
-        });
+            CosmeticManager.resyncAll(player);
+            LOGGER.info("Twilight Lib: Processed cosmetics for supporter {}", player.getGameProfile().getName());
+        }));
     }
 
     private static void onPlayerLogin(ServerPlayer loggedInPlayer) {
         LOGGER.info("We are going to be best friends! Player {} logged in",
                 loggedInPlayer.getGameProfile().getName());
 
-        // Platform handling (Forge capabilities or Fabric Mixins) already restored 
-        // the capability data into the player object before this event fires.
-        // We just need to trigger a fresh sync to clients.
-        
-        // Initial Sync (Morph, Addons, Trails, Effects, ModelVariant)
-        mc.sayda.twilight_lib.cosmetics.CosmeticManager.resyncAll(loggedInPlayer);
+        // Capability data is already restored by the platform side at this point.
+        // The supporter fetch resyncs again once the list is fresh.
+        processSupporterCosmetics(loggedInPlayer);
+        CosmeticManager.resyncAll(loggedInPlayer);
     }
 
     private static void onPlayerLogout(ServerPlayer player) {
@@ -145,69 +127,50 @@ public class TwilightLib {
         });
     }
 
-    private static void onPlayerClone(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean wasDeath) {
+    private static void onPlayerClone(ServerPlayer oldPlayer, ServerPlayer newPlayer) {
         CompoundTag oldData = DataUtils.getPersistentData(oldPlayer);
+        copyOnClone(DataUtils.getMorphData(oldPlayer), DataUtils.getMorphData(newPlayer), oldData, newPlayer,
+                TwilightConstants.NBT_MORPH);
+        copyOnClone(DataUtils.getAddonsData(oldPlayer), DataUtils.getAddonsData(newPlayer), oldData, newPlayer,
+                TwilightConstants.NBT_ADDONS);
+        copyOnClone(DataUtils.getTrailsData(oldPlayer), DataUtils.getTrailsData(newPlayer), oldData, newPlayer,
+                TwilightConstants.NBT_TRAILS);
+        copyOnClone(DataUtils.getEffectsData(oldPlayer), DataUtils.getEffectsData(newPlayer), oldData, newPlayer,
+                TwilightConstants.NBT_EFFECTS);
+        copyOnClone(DataUtils.getModelVariantData(oldPlayer), DataUtils.getModelVariantData(newPlayer), oldData,
+                newPlayer, TwilightConstants.NBT_MODEL_VARIANT);
+    }
 
-        if (oldData.contains(TwilightConstants.NBT_MORPH, CompoundTag.TAG_COMPOUND)) {
-            IMorph newMorph = DataUtils.getMorphData(newPlayer);
-            if (newMorph != null) {
-                CompoundTag tag = oldData.getCompound(TwilightConstants.NBT_MORPH);
-                newMorph.deserialize(tag);
-                DataUtils.getPersistentData(newPlayer).put(TwilightConstants.NBT_MORPH, tag.copy());
-            }
+    // The old player's live data wins, the saved copy is only a fallback
+    private static void copyOnClone(ISerializableData from, ISerializableData to, CompoundTag oldData,
+            ServerPlayer newPlayer, String key) {
+        if (to == null)
+            return;
+        CompoundTag tag;
+        if (from != null) {
+            tag = from.serialize();
+        } else if (oldData.contains(key, CompoundTag.TAG_COMPOUND)) {
+            tag = oldData.getCompound(key);
+        } else {
+            return;
         }
-
-        if (oldData.contains(TwilightConstants.NBT_ADDONS, CompoundTag.TAG_COMPOUND)) {
-            IAddons newAddons = DataUtils.getAddonsData(newPlayer);
-            if (newAddons != null) {
-                CompoundTag tag = oldData.getCompound(TwilightConstants.NBT_ADDONS);
-                newAddons.deserialize(tag);
-                DataUtils.getPersistentData(newPlayer).put(TwilightConstants.NBT_ADDONS, tag.copy());
-            }
-        }
-
-        if (oldData.contains(TwilightConstants.NBT_TRAILS, CompoundTag.TAG_COMPOUND)) {
-            ITrails newTrails = DataUtils.getTrailsData(newPlayer);
-            if (newTrails != null) {
-                CompoundTag tag = oldData.getCompound(TwilightConstants.NBT_TRAILS);
-                newTrails.deserialize(tag);
-                DataUtils.getPersistentData(newPlayer).put(TwilightConstants.NBT_TRAILS, tag.copy());
-            }
-        }
-
-        if (oldData.contains(TwilightConstants.NBT_EFFECTS, CompoundTag.TAG_COMPOUND)) {
-            IEffects newEffects = DataUtils.getEffectsData(newPlayer);
-            if (newEffects != null) {
-                CompoundTag tag = oldData.getCompound(TwilightConstants.NBT_EFFECTS);
-                newEffects.deserialize(tag);
-                DataUtils.getPersistentData(newPlayer).put(TwilightConstants.NBT_EFFECTS, tag.copy());
-            }
-        }
-
-        if (oldData.contains(TwilightConstants.NBT_MODEL_VARIANT, CompoundTag.TAG_COMPOUND)) {
-            IModelVariant newModelVariant = DataUtils.getModelVariantData(newPlayer);
-            if (newModelVariant != null) {
-                CompoundTag tag = oldData.getCompound(TwilightConstants.NBT_MODEL_VARIANT);
-                newModelVariant.deserialize(tag);
-                DataUtils.getPersistentData(newPlayer).put(TwilightConstants.NBT_MODEL_VARIANT, tag.copy());
-            }
-        }
+        to.deserialize(tag);
+        DataUtils.getPersistentData(newPlayer).put(key, tag.copy());
     }
 
     public static void onPlayerRespawn(ServerPlayer player) {
         LOGGER.debug("Time to change! Syncing all data for respawning player {}", player.getGameProfile().getName());
-        mc.sayda.twilight_lib.cosmetics.CosmeticManager.resyncAll(player);
+        CosmeticManager.resyncAll(player);
     }
 
-    public static void onStartTracking(ServerPlayer tracker, net.minecraft.world.entity.Entity target) {
+    public static void onStartTracking(ServerPlayer tracker, Entity target) {
         if (!(target instanceof ServerPlayer targetPlayer))
             return;
 
-        // Send target's data to the tracker
         IMorph morph = DataUtils.getMorphData(targetPlayer);
         if (morph != null) {
             NetworkHandler.sendToPlayer(tracker,
-                    SyncMorphPacket.of(targetPlayer.getUUID(), morph.getEntityType(), morph.isNametagHidden()));
+                    SyncMorphPacket.of(targetPlayer.getUUID(), morph.getEntityType(), morph.isNametagHidden(), morph.getTint()));
         }
 
         IAddons addons = DataUtils.getAddonsData(targetPlayer);
@@ -249,8 +212,8 @@ public class TwilightLib {
             if (currentTick >= task.executeAtTick) {
                 ServerPlayer player = server.getPlayerList().getPlayer(task.playerUUID);
                 if (player != null && !player.isRemoved()) {
-                    // Delayed sync: Ensure persistence without re-triggering effects
-                    mc.sayda.twilight_lib.cosmetics.CosmeticManager.resyncAll(player, false);
+                    // Don't replay spawn effects on the follow-up sync
+                    CosmeticManager.resyncAll(player, false);
                     LOGGER.debug("Twilight Lib: Executed delayed sync for {}", player.getGameProfile().getName());
                 }
                 iterator.remove();
@@ -258,13 +221,11 @@ public class TwilightLib {
         }
     }
 
-    private static void onPlayerChangedDimension(ServerPlayer player,
-            net.minecraft.resources.ResourceKey<Level> oldLevel,
-            net.minecraft.resources.ResourceKey<Level> newLevel) {
-        // 1. Immediate Sync (Triggers Spawn Effects + Attempts Data Sync)
-        mc.sayda.twilight_lib.cosmetics.CosmeticManager.resyncAll(player, true);
+    private static void onPlayerChangedDimension(ServerPlayer player, ResourceKey<Level> oldLevel,
+            ResourceKey<Level> newLevel) {
+        CosmeticManager.resyncAll(player, true);
 
-        // 2. Schedule Delayed Sync (Ensures Persistence if client wasn't ready)
+        // The client may not be ready for the first sync, so send it again a bit later
         long delayTicks = TwilightConfig.LOGIN_SYNC_DELAY_TICKS.get();
         pendingTasks.put(player.getUUID(), new DelayedSyncTask(player.getUUID(), serverTicks.get() + delayTicks));
 

@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Harpy legs alt addon - digitigrade bird-like legs (alternate style).
+ * Digitigrade bird legs, alternate style.
  * Made with Blockbench 5.0.4
  */
 public class HarpyLegsAltModel<T extends Entity> extends BaseAddonModel<T> {
@@ -47,17 +47,11 @@ public class HarpyLegsAltModel<T extends Entity> extends BaseAddonModel<T> {
                         .texOffs(48, 20).addBox(1.1F, 11.0F, -3.5F, 1.0F, 1.0F, 2.0F, new CubeDeformation(0.0F)),
                 PartPose.offset(1.9F, 8.0F, 0.0F));
 
-        LeftLeg.addOrReplaceChild("LeftLeg_r1", CubeListBuilder.create().texOffs(17, 14).addBox(-1.0F, -0.4F, -4.85F,
-                2.0F, 2.0F, 10.0F, new CubeDeformation(0.0F)),
+        LeftLeg.addOrReplaceChild("LeftLeg_r1",
+                CubeListBuilder.create().texOffs(17, 14).addBox(-1.0F, -0.4F, -4.85F, 2.0F, 2.0F, 10.0F,
+                        new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(0.6F, 5.9F, 0.6F, -1.5708F, 0.0F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);
-    }
-
-    @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
-            float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        // Legs are synced with player movement automatically via PlayerAddonLayer
     }
 }

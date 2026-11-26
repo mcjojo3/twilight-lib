@@ -1,11 +1,12 @@
 package mc.sayda.twilight_lib.addon;
 
 import mc.sayda.twilight_lib.TwilightConstants;
+
 import java.util.Set;
 
 /**
- * Handles logical registration of addons for both server and client.
- * Does not contain any client-specific code or imports.
+ * Server-safe addon registration: ids, required mods and hidden parts.
+ * Keep this free of client classes.
  */
 public class AddonLogicalInit {
     private static boolean initialized = false;
@@ -15,7 +16,6 @@ public class AddonLogicalInit {
             return;
         initialized = true;
 
-        // Register built-in addons logical metadata
         register("tiara", Set.of());
         register("succubus_wings", Set.of());
         register("beanie", Set.of());
@@ -58,7 +58,6 @@ public class AddonLogicalInit {
         register("mermaid_tail", Set.of("creraces"), Set.of(BodyPart.RIGHT_LEG, BodyPart.LEFT_LEG,
                 BodyPart.LEFT_PANTS, BodyPart.RIGHT_PANTS, BodyPart.LEGGINGS_ARMOR, BodyPart.BOOTS_ARMOR));
 
-        // Kitsune variants
         registerKitsune();
     }
 

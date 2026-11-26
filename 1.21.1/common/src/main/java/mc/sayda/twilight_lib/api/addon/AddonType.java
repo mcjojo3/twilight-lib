@@ -2,10 +2,7 @@ package mc.sayda.twilight_lib.api.addon;
 
 import net.minecraft.resources.ResourceLocation;
 
-/**
- * Defines the type of an addon (e.g., WINGS, TAIL).
- * Used for grouping and rendering logic.
- */
+/** Addon category, used to group addons. */
 public record AddonType(ResourceLocation id, String displayName) {
     public static final AddonType WINGS = new AddonType(ResourceLocation.fromNamespaceAndPath("twilight_lib", "wings"),
             "Wings");

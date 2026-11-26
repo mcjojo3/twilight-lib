@@ -21,29 +21,27 @@ public abstract class AbstractClientPlayerMixin {
         AbstractClientPlayer player = (AbstractClientPlayer) (Object) this;
         float currentModifier = cir.getReturnValue();
 
-        // Get the attribute holder
         var attributeHolder = ModAttributes.getHolder(ModAttributes.FOV_MODIFIER);
-
         if (!player.getAttributes().hasAttribute(attributeHolder)) {
             return;
         }
 
         double fovModifierAttr = player.getAttributeValue(attributeHolder);
 
-        // Case 1: fovModifier >= 1.0 (passthrough)
+        // 1 or more leaves vanilla FOV alone
         if (fovModifierAttr >= 1.0) {
             lastFovModifier = currentModifier;
             return;
         }
 
-        // Case 2: fovModifier <= 0.0 (force normal FOV)
+        // 0 or less locks FOV at normal
         if (fovModifierAttr <= 0.0) {
             cir.setReturnValue(1.0F);
             lastFovModifier = 1.0F;
             return;
         }
 
-        // Case 3: partial suppression
+        // In between, scale down changes that move FOV away from normal
         float fovDelta = currentModifier - lastFovModifier;
         float distanceFromNormal = Math.abs(currentModifier - 1.0F);
         float lastDistanceFromNormal = Math.abs(lastFovModifier - 1.0F);

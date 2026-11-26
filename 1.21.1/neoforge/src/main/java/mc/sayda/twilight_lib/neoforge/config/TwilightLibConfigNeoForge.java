@@ -242,7 +242,7 @@ public class TwilightLibConfigNeoForge {
     public static void registerConfig() {
         ModLoadingContext.get().getActiveContainer().registerConfig(ModConfig.Type.COMMON, COMMON_CONFIG);
 
-        // Link Common TwilightConfig suppliers to NeoForge Config
+        // Point the common config at the NeoForge values
         TwilightConfig.ENABLE_TRAILS = ENABLE_TRAILS::get;
         TwilightConfig.ENABLE_ADDONS = ENABLE_ADDONS::get;
         TwilightConfig.ENABLE_EFFECTS = ENABLE_EFFECTS::get;

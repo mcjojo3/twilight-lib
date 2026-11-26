@@ -25,7 +25,7 @@ public class EffectsProvider implements ICapabilitySerializable<CompoundTag> {
     @Override
     public <T> LazyOptional<T> getCapability(@Nonnull Capability<T> cap, @Nullable Direction side) {
         if (cap == EFFECTS_CAP) {
-            // Recreate LazyOptional if it was invalidated (dimension change bug workaround)
+            // Hand out a fresh optional if the old one was invalidated, e.g. by a dimension change
             if (!optionalEffects.isPresent()) {
                 optionalEffects = LazyOptional.of(() -> effects);
             }

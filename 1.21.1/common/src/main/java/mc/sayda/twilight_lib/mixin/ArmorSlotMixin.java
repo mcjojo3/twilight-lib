@@ -5,6 +5,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ArmorSlot;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Final;
@@ -14,11 +15,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-// MC 1.21.1 introduced a dedicated ArmorSlot class, so we can target it directly.
-// In 1.20.1 armor slots were plain Slot instances identified by container index
-// (36-39), requiring AbstractContainerMenuMixin + SlotAccessor + InventoryMenuMixin
-// as a workaround. Those three classes are intentionally absent here.
-@Mixin(net.minecraft.world.inventory.ArmorSlot.class)
+// 1.21.1 has a real ArmorSlot class, so no slot-index checks are needed here
+@Mixin(ArmorSlot.class)
 public class ArmorSlotMixin {
 
     @Shadow

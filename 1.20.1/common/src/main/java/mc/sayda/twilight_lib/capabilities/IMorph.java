@@ -1,5 +1,6 @@
 package mc.sayda.twilight_lib.capabilities;
 
+import mc.sayda.twilight_lib.api.morph.IMorphRegistry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -12,18 +13,10 @@ import java.util.Optional;
  * and dimension changes.
  */
 public interface IMorph extends ISerializableData {
-    /**
-     * Get the active morph.
-     * 
-     * @return Optional containing the active morph, or empty if not morphed
-     */
+    /** The active morph, or empty if not morphed. */
     Optional<mc.sayda.twilight_lib.api.morph.IMorph> getMorph();
 
-    /**
-     * Set the active morph.
-     * 
-     * @param morph Optional containing the new morph, or empty to clear
-     */
+    /** Sets the active morph, or clears it with an empty Optional. */
     void setMorph(Optional<mc.sayda.twilight_lib.api.morph.IMorph> morph);
 
     /** The morphed entity type, or empty if not morphed. */
@@ -33,7 +26,7 @@ public interface IMorph extends ISerializableData {
 
     /** Sets the morphed entity type, or clears the morph with an empty Optional. */
     default void setEntityType(Optional<ResourceLocation> type) {
-        setMorph(type.flatMap(rl -> mc.sayda.twilight_lib.api.morph.IMorphRegistry.getInstance().get(rl)));
+        setMorph(type.flatMap(rl -> IMorphRegistry.getInstance().get(rl)));
     }
 
     /** Cached EntityType so rendering skips the registry lookup. Null if not morphed. */
@@ -42,25 +35,12 @@ public interface IMorph extends ISerializableData {
         return getMorph().map(mc.sayda.twilight_lib.api.morph.IMorph::getEntityType).orElse(null);
     }
 
-    /**
-     * Check if the player's nametag should be hidden when morphed.
-     *
-     * @return true if nametag should be hidden, false if visible (default)
-     */
+    /** Whether the nametag is hidden while morphed. Visible by default. */
     boolean isNametagHidden();
 
-    /**
-     * Set whether the player's nametag should be hidden when morphed.
-     *
-     * @param hidden true to hide nametag, false to show it
-     */
     void setNametagHidden(boolean hidden);
 
-    /**
-     * Get the tint color applied to the morph, packed as 0xRRGGBB.
-     *
-     * @return the packed tint color, or 0xFFFFFF (white) if no tint is set
-     */
+    /** Morph tint as 0xRRGGBB, 0xFFFFFF if untinted. */
     int getTint();
 
     /** Sets the morph tint (0xRRGGBB, 0xFFFFFF clears it) without changing whether it's saved. */
@@ -70,23 +50,14 @@ public interface IMorph extends ISerializableData {
     void setTint(int tint, boolean persistent);
 
     /**
-     * Whether the current tint (as last set via {@link #setTint(int, boolean)})
-     * is persistent. Used to decide whether a tint should be cleared when the
-     * player unmorphs, or carried forward to the next morph.
+     * Whether the tint last set via {@link #setTint(int, boolean)} is persistent.
+     * Decides if the tint is cleared on unmorph or carried to the next morph.
      */
     boolean isTintPersistent();
 
-    /**
-     * Serialize morph data to NBT for persistence.
-     * 
-     * @return CompoundTag containing morph data
-     */
+    @Override
     CompoundTag serialize();
 
-    /**
-     * Deserialize morph data from NBT.
-     * 
-     * @param tag CompoundTag containing morph data
-     */
+    @Override
     void deserialize(CompoundTag tag);
 }

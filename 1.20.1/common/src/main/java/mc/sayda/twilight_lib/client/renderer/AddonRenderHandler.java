@@ -2,17 +2,19 @@ package mc.sayda.twilight_lib.client.renderer;
 
 import mc.sayda.twilight_lib.addon.AddonRegistry;
 import mc.sayda.twilight_lib.addon.BodyPart;
+import mc.sayda.twilight_lib.api.addon.IAddon;
+import mc.sayda.twilight_lib.capabilities.DataUtils;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.resources.ResourceLocation;
 
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 
 /** Hides the player model parts and armor that active addons ask to hide. */
 public class AddonRenderHandler {
@@ -40,44 +42,32 @@ public class AddonRenderHandler {
         // Clear leftovers from a render that never reached Post
         HIDDEN_ARMOR.remove();
 
-        // Don't modify rendering for invisible players
         if (player.isInvisible()) {
             return;
         }
 
         var playerModel = renderer.getModel();
 
-        // Stash current visibility state to restore it accurately in Post
+        // Restored in Post
         STASH.get().put(renderer, new VisibilityState(playerModel));
 
-        // Collect all body parts that should be hidden from ALL active addons
         Set<BodyPart> allHiddenParts = new HashSet<>();
         boolean hideEntireModel = false;
 
-        var addons = mc.sayda.twilight_lib.capabilities.DataUtils.getAddonsData(player);
+        var addons = DataUtils.getAddonsData(player);
         if (addons != null) {
-            // Single loop to collect both hidden parts AND check hidePlayerModel flag
             for (String addonIdString : addons.getActiveAddons()) {
                 ResourceLocation addonId = ResourceLocation.tryParse(addonIdString);
                 if (addonId == null) {
                     addonId = new ResourceLocation("twilight_lib", addonIdString.toLowerCase());
                 }
 
-                AddonRegistry.getInstance().get(addonId).ifPresent(addon -> {
-                    // Collect specific hidden body parts
+                IAddon addon = AddonRegistry.getInstance().get(addonId).orElse(null);
+                if (addon != null) {
                     allHiddenParts.addAll(addon.getHiddenBodyParts());
-
-                    // Check if this addon wants to hide entire model (legacy system)
-                    if (addon.hidesPlayerModel()) {
-                        // Can't directly set hideEntireModel here due to lambda limitations
-                        // Instead, we'll use a marker: add a special sentinel value
-                        allHiddenParts.add(null); // Use null as a sentinel for hideEntireModel
-                    }
-                });
+                    hideEntireModel |= addon.hidesPlayerModel();
+                }
             }
-
-            // Check if hideEntireModel was requested (sentinel value present)
-            hideEntireModel = allHiddenParts.remove(null); // Remove and return true if present
         }
 
         // Armor to skip, even when the whole model is hidden
@@ -91,7 +81,6 @@ public class AddonRenderHandler {
             HIDDEN_ARMOR.set(new HiddenArmor(playerModel, hiddenArmorSlots));
         }
 
-        // Hide the entire model if requested (legacy system)
         if (hideEntireModel) {
             playerModel.head.visible = false;
             playerModel.hat.visible = false;
@@ -106,7 +95,6 @@ public class AddonRenderHandler {
             playerModel.leftPants.visible = false;
             playerModel.jacket.visible = false;
         } else {
-            // Hide specific parts based on hiddenBodyParts (new system)
             for (BodyPart part : allHiddenParts) {
                 switch (part) {
                     case HEAD -> {
@@ -150,21 +138,17 @@ public class AddonRenderHandler {
     public static void onRenderPlayerPost(PlayerRenderer renderer) {
         HIDDEN_ARMOR.remove();
 
-        // Restore previous visibility state captured in Pre
         VisibilityState stashed = STASH.get().remove(renderer);
         if (stashed != null) {
             stashed.apply(renderer.getModel());
         }
     }
 
-    /**
-     * Captures the visibility state of all player model parts.
-     */
     private static class VisibilityState {
         final boolean head, hat, body, rightArm, leftArm, rightLeg, leftLeg;
         final boolean rightSleeve, leftSleeve, rightPants, leftPants, jacket;
 
-        VisibilityState(net.minecraft.client.model.PlayerModel<?> model) {
+        VisibilityState(PlayerModel<?> model) {
             this.head = model.head.visible;
             this.hat = model.hat.visible;
             this.body = model.body.visible;
@@ -179,7 +163,7 @@ public class AddonRenderHandler {
             this.jacket = model.jacket.visible;
         }
 
-        void apply(net.minecraft.client.model.PlayerModel<?> model) {
+        void apply(PlayerModel<?> model) {
             model.head.visible = head;
             model.hat.visible = hat;
             model.body.visible = body;

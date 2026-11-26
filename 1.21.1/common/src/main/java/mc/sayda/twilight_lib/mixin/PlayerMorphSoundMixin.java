@@ -1,8 +1,8 @@
 package mc.sayda.twilight_lib.mixin;
 
 import com.mojang.logging.LogUtils;
-import mc.sayda.twilight_lib.capabilities.IMorph;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
+import mc.sayda.twilight_lib.capabilities.IMorph;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
@@ -11,47 +11,32 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Mixin to play morphed entity's hurt and death sounds.
- */
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Plays the morphed entity's hurt and death sounds. */
 @Mixin(value = Player.class)
 public class PlayerMorphSoundMixin {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final java.util.Map<EntityType<?>, LivingEntity> SOUND_PROXY_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<EntityType<?>, LivingEntity> SOUND_PROXY_CACHE = new ConcurrentHashMap<>();
 
     @Inject(method = "getHurtSound", at = @At("HEAD"), cancellable = true)
     private void twilight_lib$onGetHurtSound(DamageSource source, CallbackInfoReturnable<SoundEvent> cir) {
         Player player = (Player) (Object) this;
-
-        IMorph morph = DataUtils.getMorphData(player);
-        if (morph == null)
-            return;
-
-        EntityType<?> morphType = morph.getCachedEntityType();
+        EntityType<?> morphType = twilight_lib$getMorphType(player);
         if (morphType == null)
             return;
 
-        // Validate that morphType is a LivingEntity
-        net.minecraft.world.entity.Entity testEntity = morphType.create(player.level());
-        if (testEntity != null && !(testEntity instanceof LivingEntity)) {
-            return;
-        }
-
-        // Re-implementing parity logic
         try {
-            Level level = player.level();
-            LivingEntity morphEntity = SOUND_PROXY_CACHE.computeIfAbsent(morphType, type -> {
-                net.minecraft.world.entity.Entity e = type.create(level);
-                return (e instanceof LivingEntity le) ? le : null;
-            });
-
-            if (morphEntity != null) {
-                // Use invoker to bypass protected access on Forge/NeoForge
-                SoundEvent morphSound = ((LivingEntityAccessor) morphEntity).twilight_lib$callGetHurtSound(source);
+            LivingEntity proxy = twilight_lib$getSoundProxy(morphType, player.level());
+            if (proxy != null) {
+                // Invoker, since the method is protected on Forge/NeoForge
+                SoundEvent morphSound = ((LivingEntityAccessor) proxy).twilight_lib$callGetHurtSound(source);
                 if (morphSound != null) {
                     cir.setReturnValue(morphSound);
                 }
@@ -64,25 +49,14 @@ public class PlayerMorphSoundMixin {
     @Inject(method = "getDeathSound", at = @At("HEAD"), cancellable = true)
     private void twilight_lib$onGetDeathSound(CallbackInfoReturnable<SoundEvent> cir) {
         Player player = (Player) (Object) this;
-
-        IMorph morph = DataUtils.getMorphData(player);
-        if (morph == null)
-            return;
-
-        EntityType<?> morphType = morph.getCachedEntityType();
+        EntityType<?> morphType = twilight_lib$getMorphType(player);
         if (morphType == null)
             return;
 
         try {
-            Level level = player.level();
-            LivingEntity morphEntity = SOUND_PROXY_CACHE.computeIfAbsent(morphType, type -> {
-                net.minecraft.world.entity.Entity e = type.create(level);
-                return (e instanceof LivingEntity le) ? le : null;
-            });
-
-            if (morphEntity != null) {
-                // Use invoker to bypass protected access on Forge/NeoForge
-                SoundEvent morphSound = ((LivingEntityAccessor) morphEntity).twilight_lib$callGetDeathSound();
+            LivingEntity proxy = twilight_lib$getSoundProxy(morphType, player.level());
+            if (proxy != null) {
+                SoundEvent morphSound = ((LivingEntityAccessor) proxy).twilight_lib$callGetDeathSound();
                 if (morphSound != null) {
                     cir.setReturnValue(morphSound);
                 }
@@ -90,5 +64,17 @@ public class PlayerMorphSoundMixin {
         } catch (Exception e) {
             LOGGER.error("How did I?! Uuuughh! Failed to get morph death sound", e);
         }
+    }
+
+    @Unique
+    private static EntityType<?> twilight_lib$getMorphType(Player player) {
+        IMorph morph = DataUtils.getMorphData(player);
+        return morph != null ? morph.getCachedEntityType() : null;
+    }
+
+    @Unique
+    private static LivingEntity twilight_lib$getSoundProxy(EntityType<?> morphType, Level level) {
+        return SOUND_PROXY_CACHE.computeIfAbsent(morphType,
+                type -> type.create(level) instanceof LivingEntity living ? living : null);
     }
 }

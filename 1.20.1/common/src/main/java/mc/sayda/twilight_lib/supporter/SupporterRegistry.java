@@ -1,6 +1,8 @@
 package mc.sayda.twilight_lib.supporter;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -9,15 +11,15 @@ import java.util.Set;
  */
 public class SupporterRegistry {
 
-    // ===== TIER CONSTANTS =====
     public static final String TIER_STONE = "stone";
     public static final String TIER_BRONZE = "bronze";
     public static final String TIER_SILVER = "silver";
     public static final String TIER_GOLD = "gold";
     public static final String TIER_PLATINUM = "platinum";
 
-    // ===== TRAILS =====
-    // Each tier defines only NEW trails introduced at that level
+    // Lowest first
+    private static final String[] TIER_ORDER = { TIER_STONE, TIER_BRONZE, TIER_SILVER, TIER_GOLD, TIER_PLATINUM };
+
     public static final Set<String> STONE_TRAILS = Set.of(
             // None yet
     );
@@ -42,8 +44,6 @@ public class SupporterRegistry {
             // Platinum gets all previous trails, no new exclusives yet
     );
 
-    // ===== ADDONS =====
-    // Each tier defines only NEW addons introduced at that level
     public static final Set<String> STONE_ADDONS = Set.of(
             // None yet
     );
@@ -64,8 +64,6 @@ public class SupporterRegistry {
             "tiara"
     );
 
-    // ===== EFFECTS =====
-    // Each tier defines only NEW effects introduced at that level
     public static final Set<String> STONE_EFFECTS = Set.of(
             // None yet
     );
@@ -92,88 +90,31 @@ public class SupporterRegistry {
             "spawn_nature"
     );
 
-    // ===== CACHED TIER RESULTS =====
-    // Pre-computed to avoid repeated HashSet creation and addAll operations
-    private static final java.util.Map<String, Set<String>> TRAILS_CACHE = computeTrailsCache();
-    private static final java.util.Map<String, Set<String>> ADDONS_CACHE = computeAddonsCache();
-    private static final java.util.Map<String, Set<String>> EFFECTS_CACHE = computeEffectsCache();
+    // Everything each tier gets, lower tiers included
+    private static final Map<String, Set<String>> TRAILS_CACHE = inheritTiers(
+            STONE_TRAILS, BRONZE_TRAILS, SILVER_TRAILS, GOLD_TRAILS, PLATINUM_TRAILS);
+    private static final Map<String, Set<String>> ADDONS_CACHE = inheritTiers(
+            STONE_ADDONS, BRONZE_ADDONS, SILVER_ADDONS, GOLD_ADDONS, PLATINUM_ADDONS);
+    private static final Map<String, Set<String>> EFFECTS_CACHE = inheritTiers(
+            STONE_EFFECTS, BRONZE_EFFECTS, SILVER_EFFECTS, GOLD_EFFECTS, PLATINUM_EFFECTS);
 
-    private static java.util.Map<String, Set<String>> computeTrailsCache() {
-        Set<String> stone = Set.copyOf(STONE_TRAILS);
+    private static final Set<String> ALL_TRAILS = TRAILS_CACHE.get(TIER_PLATINUM);
+    private static final Set<String> ALL_ADDONS = ADDONS_CACHE.get(TIER_PLATINUM);
+    private static final Set<String> ALL_EFFECTS = EFFECTS_CACHE.get(TIER_PLATINUM);
 
-        Set<String> bronze = new HashSet<>(STONE_TRAILS);
-        bronze.addAll(BRONZE_TRAILS);
-
-        Set<String> silver = new HashSet<>(bronze);
-        silver.addAll(SILVER_TRAILS);
-
-        Set<String> gold = new HashSet<>(silver);
-        gold.addAll(GOLD_TRAILS);
-
-        Set<String> platinum = new HashSet<>(gold);
-        platinum.addAll(PLATINUM_TRAILS);
-
-        return java.util.Map.of(
-            "stone", Set.copyOf(stone),
-            "bronze", Set.copyOf(bronze),
-            "silver", Set.copyOf(silver),
-            "gold", Set.copyOf(gold),
-            "platinum", Set.copyOf(platinum)
-        );
+    /** Takes one set per tier, in TIER_ORDER, and adds each tier's set to every tier above it. */
+    @SafeVarargs
+    private static Map<String, Set<String>> inheritTiers(Set<String>... perTier) {
+        Map<String, Set<String>> result = new HashMap<>();
+        Set<String> unlocked = new HashSet<>();
+        for (int i = 0; i < TIER_ORDER.length; i++) {
+            unlocked.addAll(perTier[i]);
+            result.put(TIER_ORDER[i], Set.copyOf(unlocked));
+        }
+        return Map.copyOf(result);
     }
 
-    private static java.util.Map<String, Set<String>> computeAddonsCache() {
-        Set<String> stone = Set.copyOf(STONE_ADDONS);
-
-        Set<String> bronze = new HashSet<>(STONE_ADDONS);
-        bronze.addAll(BRONZE_ADDONS);
-
-        Set<String> silver = new HashSet<>(bronze);
-        silver.addAll(SILVER_ADDONS);
-
-        Set<String> gold = new HashSet<>(silver);
-        gold.addAll(GOLD_ADDONS);
-
-        Set<String> platinum = new HashSet<>(gold);
-        platinum.addAll(PLATINUM_ADDONS);
-
-        return java.util.Map.of(
-            "stone", Set.copyOf(stone),
-            "bronze", Set.copyOf(bronze),
-            "silver", Set.copyOf(silver),
-            "gold", Set.copyOf(gold),
-            "platinum", Set.copyOf(platinum)
-        );
-    }
-
-    private static java.util.Map<String, Set<String>> computeEffectsCache() {
-        Set<String> stone = Set.copyOf(STONE_EFFECTS);
-
-        Set<String> bronze = new HashSet<>(STONE_EFFECTS);
-        bronze.addAll(BRONZE_EFFECTS);
-
-        Set<String> silver = new HashSet<>(bronze);
-        silver.addAll(SILVER_EFFECTS);
-
-        Set<String> gold = new HashSet<>(silver);
-        gold.addAll(GOLD_EFFECTS);
-
-        Set<String> platinum = new HashSet<>(gold);
-        platinum.addAll(PLATINUM_EFFECTS);
-
-        return java.util.Map.of(
-            "stone", Set.copyOf(stone),
-            "bronze", Set.copyOf(bronze),
-            "silver", Set.copyOf(silver),
-            "gold", Set.copyOf(gold),
-            "platinum", Set.copyOf(platinum)
-        );
-    }
-
-    /**
-     * Get all supporter trails for a given tier.
-     * Automatically includes all trails from lower tiers (inheritance).
-     */
+    /** All supporter trails for a tier, including those from lower tiers. */
     public static Set<String> getTrailsForTier(String tier) {
         if (tier == null) {
             return Set.of();
@@ -181,10 +122,7 @@ public class SupporterRegistry {
         return TRAILS_CACHE.getOrDefault(tier.toLowerCase(), Set.of());
     }
 
-    /**
-     * Get all supporter addons for a given tier.
-     * Automatically includes all addons from lower tiers (inheritance).
-     */
+    /** All supporter addons for a tier, including those from lower tiers. */
     public static Set<String> getAddonsForTier(String tier) {
         if (tier == null) {
             return Set.of();
@@ -192,10 +130,7 @@ public class SupporterRegistry {
         return ADDONS_CACHE.getOrDefault(tier.toLowerCase(), Set.of());
     }
 
-    /**
-     * Get all supporter effects for a given tier.
-     * Automatically includes all effects from lower tiers (inheritance).
-     */
+    /** All supporter effects for a tier, including those from lower tiers. */
     public static Set<String> getEffectsForTier(String tier) {
         if (tier == null) {
             return Set.of();
@@ -203,49 +138,29 @@ public class SupporterRegistry {
         return EFFECTS_CACHE.getOrDefault(tier.toLowerCase(), Set.of());
     }
 
-    // Cached "ALL" results for performance
-    private static final Set<String> ALL_TRAILS = TRAILS_CACHE.get("platinum");
-    private static final Set<String> ALL_ADDONS = ADDONS_CACHE.get("platinum");
-    private static final Set<String> ALL_EFFECTS = EFFECTS_CACHE.get("platinum");
-
-    /**
-     * Get ALL supporter-exclusive trails (across all tiers)
-     */
+    /** Every supporter-only trail, across all tiers. */
     public static Set<String> getAllSupporterTrails() {
         return ALL_TRAILS;
     }
 
-    /**
-     * Get ALL supporter-exclusive addons (across all tiers)
-     */
+    /** Every supporter-only addon, across all tiers. */
     public static Set<String> getAllSupporterAddons() {
         return ALL_ADDONS;
     }
 
-    /**
-     * Get ALL supporter-exclusive effects (across all tiers)
-     */
+    /** Every supporter-only effect, across all tiers. */
     public static Set<String> getAllSupporterEffects() {
         return ALL_EFFECTS;
     }
 
-    /**
-     * Check if a trail is supporter-exclusive
-     */
     public static boolean isTrailSupporterExclusive(String trailId) {
         return getAllSupporterTrails().contains(trailId);
     }
 
-    /**
-     * Check if an addon is supporter-exclusive
-     */
     public static boolean isAddonSupporterExclusive(String addonId) {
         return getAllSupporterAddons().contains(addonId);
     }
 
-    /**
-     * Check if an effect is supporter-exclusive
-     */
     public static boolean isEffectSupporterExclusive(String effectId) {
         return getAllSupporterEffects().contains(effectId);
     }

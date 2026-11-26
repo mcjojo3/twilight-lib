@@ -10,6 +10,7 @@
         "FabricLivingEntityMixin",
         "PlayerMiningMixin",
         "PlayerMixin",
+        "ServerEntityMixin",
         "ServerPlayerMixin"
     ],
     "client": [

@@ -4,41 +4,28 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
+
 import java.util.Optional;
 
-/**
- * Defines a morph transformation.
- */
+/** A morph that turns the player into another entity. */
 public interface IMorph {
-    /**
-     * @return The unique identifier for this morph.
-     */
     ResourceLocation getId();
 
-    /**
-     * @return The entity type to morph into.
-     */
+    /** The entity to morph into. Defaults to the entity type with the same id. */
     default EntityType<?> getEntityType() {
         return BuiltInRegistries.ENTITY_TYPE.get(getId());
     }
 
-    /**
-     * @return true if the player's nametag should be hidden.
-     */
     default boolean shouldHideNametag() {
         return false;
     }
 
-    /**
-     * @return Custom width for the morph, or empty to use entity default.
-     */
+    /** Custom hitbox width, or empty to use the entity's own. */
     default Optional<Float> getWidthOverride(Player player) {
         return Optional.empty();
     }
 
-    /**
-     * @return Custom height for the morph, or empty to use entity default.
-     */
+    /** Custom hitbox height, or empty to use the entity's own. */
     default Optional<Float> getHeightOverride(Player player) {
         return Optional.empty();
     }

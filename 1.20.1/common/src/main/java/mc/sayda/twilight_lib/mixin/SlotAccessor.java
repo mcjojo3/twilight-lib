@@ -5,11 +5,7 @@ import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/**
- * Accessor for Slot.container (Forge: "container", Yarn: "inventory").
- * Using @Accessor ensures Loom remaps the field name correctly for both
- * platforms.
- */
+/** Reads Slot.container through an accessor so the field name gets remapped on both loaders. */
 @Mixin(Slot.class)
 public interface SlotAccessor {
     @Accessor("container")

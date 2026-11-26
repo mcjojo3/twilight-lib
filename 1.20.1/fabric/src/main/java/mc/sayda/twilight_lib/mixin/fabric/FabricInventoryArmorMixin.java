@@ -26,8 +26,7 @@ public class FabricInventoryArmorMixin {
 
     @Inject(method = "setItem", at = @At("HEAD"), cancellable = true)
     private void twilight$preventForbiddenArmor(int slot, ItemStack stack, CallbackInfo ci) {
-        // Armor slots in Inventory: 36 = boots, 37 = leggings, 38 = chestplate, 39 =
-        // helmet
+        // 36-39 are the armor slots, boots to helmet
         if (slot < 36 || slot > 39)
             return;
         if (stack == null || stack.isEmpty())
@@ -47,7 +46,7 @@ public class FabricInventoryArmorMixin {
 
         if (attributeInstance != null && attributeInstance.getValue() == 0.0) {
             if (!player.level().isClientSide) {
-                // TODO: A better UX would be to place the item back onto the cursor stack
+                // TODO: put it back on the cursor instead
                 player.getInventory().placeItemBackInInventory(stack);
             }
             ci.cancel();

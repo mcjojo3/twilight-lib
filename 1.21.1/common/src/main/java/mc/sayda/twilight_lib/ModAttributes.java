@@ -1,8 +1,16 @@
 package mc.sayda.twilight_lib;
 
+import com.mojang.logging.LogUtils;
+import dev.architectury.registry.registries.Registrar;
+import dev.architectury.registry.registries.RegistrarManager;
+import dev.architectury.registry.registries.RegistrySupplier;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
-import dev.architectury.registry.registries.Registrar;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Mod-added attributes.
@@ -10,66 +18,29 @@ import dev.architectury.registry.registries.Registrar;
  * TODO: dispensers equip armor through ArmorItem.dispenseArmor, which skips the armor restrictions.
  */
 public class ModAttributes {
-        public static final Registrar<Attribute> ATTRIBUTES = dev.architectury.registry.registries.RegistrarManager
-                        .get(TwilightLib.MODID).get(net.minecraft.core.registries.Registries.ATTRIBUTE);
+    public static final Registrar<Attribute> ATTRIBUTES = RegistrarManager.get(TwilightLib.MODID)
+            .get(Registries.ATTRIBUTE);
 
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> MINING_PENALTY = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "mining_penalty"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.mining_penalty", 1.0,
-                                                        0.0, 1.0)
-                                                        .setSyncable(true));
+    public static final RegistrySupplier<Attribute> MINING_PENALTY = register("mining_penalty", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> FOV_MODIFIER = register("fov_modifier", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> ALLOW_HELMET = register("allow_helmet", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> ALLOW_CHESTPLATE = register("allow_chestplate", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> ALLOW_LEGGINGS = register("allow_leggings", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> ALLOW_BOOTS = register("allow_boots", 1.0, 0.0, 1.0);
+    public static final RegistrySupplier<Attribute> ELYTRA_FLIGHT = register("elytra_flight", 0.0, 0.0, 1024.0);
 
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> FOV_MODIFIER = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "fov_modifier"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.fov_modifier", 1.0, 0.0,
-                                                        1.0)
-                                                        .setSyncable(true));
+    private static RegistrySupplier<Attribute> register(String name, double defaultValue, double min, double max) {
+        return ATTRIBUTES.register(ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, name),
+                () -> new RangedAttribute("attribute.name.twilight_lib." + name, defaultValue, min, max)
+                        .setSyncable(true));
+    }
 
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> ALLOW_HELMET = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "allow_helmet"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.allow_helmet", 1.0, 0.0,
-                                                        1.0)
-                                                        .setSyncable(true));
+    public static @NotNull Holder<Attribute> getHolder(RegistrySupplier<Attribute> supplier) {
+        return BuiltInRegistries.ATTRIBUTE.wrapAsHolder(supplier.get());
+    }
 
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> ALLOW_CHESTPLATE = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "allow_chestplate"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.allow_chestplate", 1.0,
-                                                        0.0, 1.0)
-                                                        .setSyncable(true));
-
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> ALLOW_LEGGINGS = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "allow_leggings"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.allow_leggings", 1.0,
-                                                        0.0, 1.0)
-                                                        .setSyncable(true));
-
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> ALLOW_BOOTS = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "allow_boots"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.allow_boots", 1.0, 0.0,
-                                                        1.0)
-                                                        .setSyncable(true));
-
-        public static final dev.architectury.registry.registries.RegistrySupplier<Attribute> ELYTRA_FLIGHT = ATTRIBUTES
-                        .register(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID,
-                                        "elytra_flight"),
-                                        () -> new RangedAttribute("attribute.name.twilight_lib.elytra_flight", 0.0, 0.0,
-                                                        1024.0)
-                                                        .setSyncable(true));
-
-        public static @org.jetbrains.annotations.NotNull net.minecraft.core.Holder<Attribute> getHolder(
-                        dev.architectury.registry.registries.RegistrySupplier<Attribute> supplier) {
-                return net.minecraft.core.registries.BuiltInRegistries.ATTRIBUTE.wrapAsHolder(supplier.get());
-        }
-
-        public static void register() {
-                // Trigger class loading and log registration
-                com.mojang.logging.LogUtils.getLogger().info("Yes! This'll be fun! Registering Twilight Attributes...");
-                ATTRIBUTES.getClass(); // Force static init
-        }
+    public static void register() {
+        LogUtils.getLogger().info("Yes! This'll be fun! Registering Twilight Attributes...");
+        ATTRIBUTES.getClass(); // forces the static fields above to register
+    }
 }

@@ -1,12 +1,13 @@
 package mc.sayda.twilight_lib.capabilities;
 
 import com.mojang.logging.LogUtils;
+import mc.sayda.twilight_lib.api.morph.IMorphRegistry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
-import javax.annotation.Nonnull;
 import org.slf4j.Logger;
 
+import javax.annotation.Nonnull;
 import java.util.Optional;
 
 public class MorphData implements IMorph {
@@ -17,9 +18,9 @@ public class MorphData implements IMorph {
     private static final int DEFAULT_TINT = 0xFFFFFF;
 
     private Optional<mc.sayda.twilight_lib.api.morph.IMorph> morph = Optional.empty();
-    private boolean hideNametag = false; // Default: show nametag
-    private int tint = DEFAULT_TINT; // Default: no tint (white)
-    private boolean tintPersistent = true; // Whether the current tint survives serialize()
+    private boolean hideNametag = false;
+    private int tint = DEFAULT_TINT;
+    private boolean tintPersistent = true; // non-persistent tints are left out of serialize()
 
     @Override
     public synchronized Optional<mc.sayda.twilight_lib.api.morph.IMorph> getMorph() {
@@ -79,7 +80,7 @@ public class MorphData implements IMorph {
         if (tag.contains(NBT_ENTITY, Tag.TAG_STRING)) {
             try {
                 ResourceLocation rl = ResourceLocation.parse(tag.getString(NBT_ENTITY));
-                setMorph(mc.sayda.twilight_lib.api.morph.IMorphRegistry.getInstance().get(rl));
+                setMorph(IMorphRegistry.getInstance().get(rl));
                 LOGGER.debug("Ahh... I need a nap. Deserialized morph: {}", rl);
             } catch (Exception e) {
                 LOGGER.warn("How did I?! Uuuughh! Failed to deserialize morph from NBT", e);
@@ -89,13 +90,7 @@ public class MorphData implements IMorph {
             setMorph(Optional.empty());
         }
 
-        // Deserialize nametag visibility (default: false = show nametag)
-        if (tag.contains(NBT_HIDE_NAMETAG, Tag.TAG_BYTE)) {
-            this.hideNametag = tag.getBoolean(NBT_HIDE_NAMETAG);
-        } else {
-            this.hideNametag = false;
-        }
-
+        this.hideNametag = tag.contains(NBT_HIDE_NAMETAG, Tag.TAG_BYTE) && tag.getBoolean(NBT_HIDE_NAMETAG);
         this.tint = tag.contains(NBT_TINT, Tag.TAG_INT) ? tag.getInt(NBT_TINT) : DEFAULT_TINT;
     }
 }

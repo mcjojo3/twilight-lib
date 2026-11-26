@@ -29,8 +29,7 @@ public final class TintTextureCompositor {
     private static final int DEFAULT_CACHE_SIZE = 64;
     private static final int WHITE = 0xFFFFFF;
 
-    // Keyed by "base|mask|tintHex" -> the registered dynamic texture location.
-    // Access-ordered so eviction removes the least recently used composite.
+    // "base|mask|tint" to the dynamic texture, access-ordered for LRU eviction
     private static final Map<String, ResourceLocation> CACHE = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, ResourceLocation> eldest) {
@@ -48,12 +47,10 @@ public final class TintTextureCompositor {
         }
     };
 
-    // Prevents log spam when the same broken (base, mask) pair is requested every frame.
+    // Broken pairs get requested every frame, so only warn once
     private static final Set<String> WARNED_KEYS = ConcurrentHashMap.newKeySet();
 
-    // Auto-discovered mask per base texture, or Optional.empty() if none exists.
-    // Resolved lazily on first lookup per texture so this is a one-time resource-
-    // manager check per addon per session, not a per-frame cost.
+    // Mask found for each base texture (empty if none), looked up once per session
     private static final Map<ResourceLocation, Optional<ResourceLocation>> MASK_RESOLUTION_CACHE = new ConcurrentHashMap<>();
 
     private TintTextureCompositor() {
@@ -134,9 +131,7 @@ public final class TintTextureCompositor {
                     return null;
                 }
 
-                // NativeImage packs pixels as ABGR (bits 0-7 = R, 8-15 = G, 16-23 = B, 24-31 = A) -
-                // NOT the same layout as Twilight Lib's own 0xRRGGBB tint-storage convention.
-                // (Mask alpha lives in bits 24-31, read above as maskPixel >> 24.)
+                // NativeImage pixels are ABGR, while our tints are 0xRRGGBB
                 float tr = ((tint >> 16) & 0xFF) / 255.0F;
                 float tg = ((tint >> 8) & 0xFF) / 255.0F;
                 float tb = (tint & 0xFF) / 255.0F;
@@ -148,7 +143,7 @@ public final class TintTextureCompositor {
                     for (int x = 0; x < width; x++) {
                         int basePixel = baseImg.getPixelRGBA(x, y);
                         int maskPixel = maskImg.getPixelRGBA(x, y);
-                        float strength = ((maskPixel >> 24) & 0xFF) / 255.0F; // mask alpha: opaque = tinted, transparent = untouched
+                        float strength = ((maskPixel >> 24) & 0xFF) / 255.0F; // mask alpha
 
                         int a = (basePixel >> 24) & 0xFF;
                         int b = (basePixel >> 16) & 0xFF;

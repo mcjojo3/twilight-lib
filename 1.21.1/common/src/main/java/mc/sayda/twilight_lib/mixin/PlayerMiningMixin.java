@@ -1,29 +1,31 @@
 package mc.sayda.twilight_lib.mixin;
 
 import mc.sayda.twilight_lib.ModAttributes;
+import mc.sayda.twilight_lib.config.TwilightConfig;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Common Mixin to override player mining speed based on attributes and config.
- * Complements PlayerMixin's redirects by applying configurable multipliers.
- */
+/** Undoes the vanilla water and airborne mining slowdown when the MINING_PENALTY attribute is off. */
 @Mixin(Player.class)
 public class PlayerMiningMixin {
 
-    private static volatile net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> AQUA_AFFINITY_CACHE = null;
-    private static boolean AQUA_AFFINITY_FAILED = false;
-    private static final java.util.concurrent.atomic.AtomicBoolean LOG_ONCE = new java.util.concurrent.atomic.AtomicBoolean(
-            false);
+    private static volatile Holder<Enchantment> aquaAffinity = null;
+    private static boolean aquaAffinityLookupFailed = false;
 
     @Inject(method = "getDigSpeed", // NeoForge-added method
             at = @At("RETURN"), cancellable = true, remap = false, require = 0)
-    private void twilightlib$onGetDigSpeed(BlockState state, net.minecraft.core.BlockPos pos,
-            CallbackInfoReturnable<Float> cir) {
+    private void twilightlib$onGetDigSpeed(BlockState state, BlockPos pos, CallbackInfoReturnable<Float> cir) {
         twilightlib$onGetDestroySpeed(state, cir);
     }
 
@@ -31,7 +33,6 @@ public class PlayerMiningMixin {
     private void twilightlib$onGetDestroySpeed(BlockState state, CallbackInfoReturnable<Float> cir) {
         Player player = (Player) (Object) this;
 
-        // Skip if penalty is not removed
         if (player.getAttributeValue(ModAttributes.getHolder(ModAttributes.MINING_PENALTY)) > 0) {
             return;
         }
@@ -39,35 +40,30 @@ public class PlayerMiningMixin {
         float currentSpeed = cir.getReturnValue();
         double multiplier = 1.0;
 
-        boolean inWater = player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+        boolean inWater = player.isEyeInFluid(FluidTags.WATER);
         boolean onGround = player.onGround();
 
-        if (AQUA_AFFINITY_CACHE == null && !AQUA_AFFINITY_FAILED) {
+        if (aquaAffinity == null && !aquaAffinityLookupFailed) {
             try {
-                net.minecraft.core.Registry<net.minecraft.world.item.enchantment.Enchantment> enchantmentRegistry = player
-                        .level().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
-                AQUA_AFFINITY_CACHE = enchantmentRegistry
-                        .getHolderOrThrow(net.minecraft.world.item.enchantment.Enchantments.AQUA_AFFINITY);
+                aquaAffinity = player.level().registryAccess().registryOrThrow(Registries.ENCHANTMENT)
+                        .getHolderOrThrow(Enchantments.AQUA_AFFINITY);
             } catch (Exception e) {
-                AQUA_AFFINITY_FAILED = true;
+                aquaAffinityLookupFailed = true;
                 return;
             }
         }
 
-        boolean hasAquaAffinity = net.minecraft.world.item.enchantment.EnchantmentHelper
-                .getEnchantmentLevel(AQUA_AFFINITY_CACHE, player) > 0;
+        boolean hasAquaAffinity = EnchantmentHelper.getEnchantmentLevel(aquaAffinity, player) > 0;
 
         if (inWater && !hasAquaAffinity) {
-            double waterMultiplier = mc.sayda.twilight_lib.config.TwilightConfig.MINING_WATER_SLOWDOWN_MULTIPLIER
-                    .get();
+            double waterMultiplier = TwilightConfig.MINING_WATER_SLOWDOWN_MULTIPLIER.get();
             if (waterMultiplier >= 1.0 && waterMultiplier <= 100.0) {
                 multiplier *= waterMultiplier;
             }
         }
 
         if (!onGround) {
-            double flightMultiplier = mc.sayda.twilight_lib.config.TwilightConfig.MINING_FLIGHT_SLOWDOWN_MULTIPLIER
-                    .get();
+            double flightMultiplier = TwilightConfig.MINING_FLIGHT_SLOWDOWN_MULTIPLIER.get();
             if (flightMultiplier >= 1.0 && flightMultiplier <= 100.0) {
                 multiplier *= flightMultiplier;
             }

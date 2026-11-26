@@ -22,7 +22,5 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
     // Architectury API
     modApi "dev.architectury:architectury:${rootProject.property('1_21_1_architectury_version')}"
-    // Utilities
-    implementation "com.google.code.findbugs:jsr305:3.0.2"
-    api "com.google.code.findbugs:jsr305:3.0.2"
+    api"com.google.code.findbugs:jsr305:3.0.2"
 }

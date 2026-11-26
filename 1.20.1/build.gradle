@@ -12,9 +12,6 @@ subprojects {
         }
     }
 
-
-
-
     dependencies {
         minecraft "com.mojang:minecraft:${rootProject.property('1_20_1_minecraft_version')}"
         mappings loom.officialMojangMappings()

@@ -3,16 +3,11 @@ package mc.sayda.twilight_lib.capabilities;
 import com.mojang.logging.LogUtils;
 import mc.sayda.twilight_lib.cosmetics.EffectCategory;
 import mc.sayda.twilight_lib.cosmetics.EffectType;
-import mc.sayda.twilight_lib.config.TwilightConfig;
 import net.minecraft.nbt.CompoundTag;
-
-import javax.annotation.Nonnull;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
+import javax.annotation.Nonnull;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -21,17 +16,14 @@ public class EffectsData implements IEffects {
     private static final String NBT_EFFECTS = "Effects";
     private static final String NBT_PLAYER_SELECTIONS = "PlayerSelections";
     private static final String NBT_EXTERNAL_GRANTS = "ExternalGrants";
-    // TwilightConfig.MAX_NBT_LIST_SIZE.get() moved to TwilightConfig // Same as
-    // network packet limit to prevent DoS
 
-    private final Set<String> effects = new HashSet<>(); // Owned effects (from supporter status)
-    private final Set<String> equippedEffects = new HashSet<>(); // Currently equipped effects
-    private final Set<String> playerSelections = new HashSet<>(); // Player's choices via /tlcosmetics (re-equip if
-                                                                  // owned)
-    private final Set<String> externalGrants = new HashSet<>(); // Admin/mod grants via /twilightlib (persist regardless
-                                                                // of ownership)
+    private final Set<String> effects = new HashSet<>(); // owned, from supporter status
+    private final Set<String> equippedEffects = new HashSet<>();
+    // Picked by the player via /tlcosmetics, re-equipped on load only while still owned
+    private final Set<String> playerSelections = new HashSet<>();
+    // Granted by admins or other mods, kept regardless of ownership
+    private final Set<String> externalGrants = new HashSet<>();
 
-    // Owned effects methods
     @Override
     public synchronized Set<String> getEffects() {
         return new HashSet<>(effects);
@@ -45,43 +37,44 @@ public class EffectsData implements IEffects {
     @Override
     public synchronized void removeEffect(String effectId) {
         effects.remove(effectId);
-        equippedEffects.remove(effectId); // Also unequip if removing
+        equippedEffects.remove(effectId);
     }
 
-    /**
-     * Remove effect from owned set WITHOUT affecting active state.
-     * Used by supporter sync to revoke ownership while preserving external grants.
-     */
+    /** Revokes ownership but leaves the effect equipped, so external grants survive a supporter sync. */
     public synchronized void removeEffectOwnership(String effectId) {
         effects.remove(effectId);
-        // Don't touch equippedEffects or externalGrants - preserve admin/mod grants
     }
 
     @Override
     public synchronized boolean hasEffect(String effectId) {
-        if (effects.contains(effectId))
-            return true;
+        return effects.contains(resolveOwnedId(effectId));
+    }
 
-        // Namespace fallback
+    /** Matches "foo" and "twilight_lib:foo" against each other, returning the ID as owned. */
+    private String resolveOwnedId(String effectId) {
+        if (effects.contains(effectId)) {
+            return effectId;
+        }
         ResourceLocation rl = ResourceLocation.tryParse(effectId);
         if (rl != null) {
             String path = rl.getPath();
-            if (effects.contains(path))
-                return true;
-            if (effects.contains("twilight_lib:" + path))
-                return true;
+            if (effects.contains(path)) {
+                return path;
+            }
+            String namespaced = "twilight_lib:" + path;
+            if (effects.contains(namespaced)) {
+                return namespaced;
+            }
         }
-
-        return false;
+        return effectId;
     }
 
     @Override
     public synchronized void clearEffects() {
         effects.clear();
-        equippedEffects.clear(); // Also clear equipped
+        equippedEffects.clear();
     }
 
-    // Active effects methods
     @Override
     public synchronized Set<String> getActiveEffects() {
         return new HashSet<>(equippedEffects);
@@ -89,53 +82,31 @@ public class EffectsData implements IEffects {
 
     @Override
     public synchronized void setActiveEffect(String effectId, boolean active) {
-        String finalId = effectId;
-        if (!effects.contains(effectId)) {
-            // Try namespace fallback
-            ResourceLocation rl = ResourceLocation.tryParse(effectId);
-            if (rl != null) {
-                String path = rl.getPath();
-                if (effects.contains(path)) {
-                    finalId = path;
-                } else if (effects.contains("twilight_lib:" + path)) {
-                    finalId = "twilight_lib:" + path;
-                }
-            }
-        }
-
-        final String effectiveId = finalId;
+        String id = resolveOwnedId(effectId);
         if (active) {
-            // Player can only activate owned cosmetics via /tlcosmetics
-            if (effects.contains(effectiveId)) {
-                // Enforce one-per-category rule: deactivate other effects in same category
-                EffectType newEffectType = EffectType.fromId(effectiveId);
-                if (newEffectType != null) {
-                    EffectCategory category = newEffectType.getCategory();
-
-                    // Remove any other player-selected effects in this category
-                    playerSelections.removeIf(existingEffectId -> {
-                        EffectType existingType = EffectType.fromId(existingEffectId);
-                        if (existingType != null && existingType.getCategory() == category
-                                && !existingEffectId.equals(effectiveId)) {
-                            equippedEffects.remove(existingEffectId);
-                            return true; // Remove from playerSelections
-                        }
-                        return false;
-                    });
-                }
-
-                equippedEffects.add(effectiveId);
-                playerSelections.add(effectiveId); // Remember player's choice
-                externalGrants.remove(effectiveId); // Clear any admin override
+            if (!effects.contains(id)) {
+                return;
             }
-            // Silently ignore if they don't own it (external grants are managed separately)
-        } else {
-            // Player can only deactivate their own selections
-            if (playerSelections.contains(effectiveId)) {
-                equippedEffects.remove(effectiveId);
-                playerSelections.remove(effectiveId);
+            // One effect per category: drop the player's other pick in this one
+            EffectType newType = EffectType.fromId(id);
+            if (newType != null) {
+                EffectCategory category = newType.getCategory();
+                playerSelections.removeIf(otherId -> {
+                    EffectType otherType = EffectType.fromId(otherId);
+                    if (otherType != null && otherType.getCategory() == category && !otherId.equals(id)) {
+                        equippedEffects.remove(otherId);
+                        return true;
+                    }
+                    return false;
+                });
             }
-            // Cannot deactivate external grants via player command
+            equippedEffects.add(id);
+            playerSelections.add(id);
+            externalGrants.remove(id);
+        } else if (playerSelections.contains(id)) {
+            // Players can only take off what they picked, not external grants
+            equippedEffects.remove(id);
+            playerSelections.remove(id);
         }
     }
 
@@ -144,39 +115,29 @@ public class EffectsData implements IEffects {
      * preview. Equipping turns off other effects in the same category.
      */
     public synchronized void setActiveEffect(String effectId, boolean active, boolean persistent) {
-        if (active) {
-            // Enforce one-per-category rule: deactivate other effects in same category
-            EffectType newEffectType = EffectType.fromId(effectId);
-            if (newEffectType != null) {
-                EffectCategory category = newEffectType.getCategory();
-
-                // Remove any other effects in this category (both player selections and
-                // external grants)
-                equippedEffects.removeIf(existingEffectId -> {
-                    EffectType existingType = EffectType.fromId(existingEffectId);
-                    if (existingType != null && existingType.getCategory() == category
-                            && !existingEffectId.equals(effectId)) {
-                        playerSelections.remove(existingEffectId);
-                        externalGrants.remove(existingEffectId);
-                        return true; // Remove from equipped
-                    }
-                    return false;
-                });
-            }
-
-            equippedEffects.add(effectId);
-            if (persistent) {
-                externalGrants.add(effectId); // Admin grant - persists regardless of ownership
-                playerSelections.remove(effectId); // Clear player selection if present
-            } else {
-                // Temporary admin preview - not persistent
-                externalGrants.remove(effectId);
-                playerSelections.remove(effectId);
-            }
+        if (!active) {
+            forceUnequipEffect(effectId);
+            return;
+        }
+        EffectType newType = EffectType.fromId(effectId);
+        if (newType != null) {
+            EffectCategory category = newType.getCategory();
+            equippedEffects.removeIf(otherId -> {
+                EffectType otherType = EffectType.fromId(otherId);
+                if (otherType != null && otherType.getCategory() == category && !otherId.equals(effectId)) {
+                    playerSelections.remove(otherId);
+                    externalGrants.remove(otherId);
+                    return true;
+                }
+                return false;
+            });
+        }
+        equippedEffects.add(effectId);
+        playerSelections.remove(effectId);
+        if (persistent) {
+            externalGrants.add(effectId);
         } else {
-            equippedEffects.remove(effectId);
             externalGrants.remove(effectId);
-            playerSelections.remove(effectId);
         }
     }
 
@@ -199,18 +160,13 @@ public class EffectsData implements IEffects {
         externalGrants.clear();
     }
 
-    /**
-     * Force-sync equipped effects from network packet with registry validation.
-     * Used by SyncEffectsPacket to apply server state directly on client.
-     * Invalid effect IDs are filtered out to prevent malicious packets.
-     */
+    /** Client side: replaces the equipped set with the server's, dropping unknown IDs. */
+    @Override
     public synchronized void syncEquippedFromPacket(Set<String> equipped) {
-        this.equippedEffects.clear();
-        // Defensive copy to prevent ConcurrentModificationException
-        Set<String> equippedCopy = new java.util.HashSet<>(equipped);
-        for (String effectId : equippedCopy) {
+        equippedEffects.clear();
+        for (String effectId : new HashSet<>(equipped)) {
             if (EffectType.fromId(effectId) != null) {
-                this.equippedEffects.add(effectId);
+                equippedEffects.add(effectId);
             } else {
                 LOGGER.warn("Or, what. Filtered invalid effect ID from sync packet: {}", effectId);
             }
@@ -221,42 +177,9 @@ public class EffectsData implements IEffects {
     @Nonnull
     public synchronized CompoundTag serialize() {
         CompoundTag tag = new CompoundTag();
-
-        int maxSize = TwilightConfig.MAX_NBT_LIST_SIZE.get();
-
-        // Serialize owned effects (with size limit check)
-        if (effects.size() > maxSize) {
-            throw new IllegalStateException("Or, what. Cannot serialize - effects list too large: " + effects.size()
-                    + " (max " + maxSize + ")");
-        }
-        ListTag ownedList = new ListTag();
-        for (String effect : effects) {
-            ownedList.add(StringTag.valueOf(effect));
-        }
-        tag.put(NBT_EFFECTS, ownedList);
-
-        // Serialize player selections (with size limit check)
-        if (playerSelections.size() > maxSize) {
-            throw new IllegalStateException("Or, what. Cannot serialize - playerSelections list too large: "
-                    + playerSelections.size() + " (max " + maxSize + ")");
-        }
-        ListTag selectionsList = new ListTag();
-        for (String effect : playerSelections) {
-            selectionsList.add(StringTag.valueOf(effect));
-        }
-        tag.put(NBT_PLAYER_SELECTIONS, selectionsList);
-
-        // Serialize external grants (with size limit check)
-        if (externalGrants.size() > maxSize) {
-            throw new IllegalStateException("Or, what. Cannot serialize - externalGrants list too large: "
-                    + externalGrants.size() + " (max " + maxSize + ")");
-        }
-        ListTag externalList = new ListTag();
-        for (String effect : externalGrants) {
-            externalList.add(StringTag.valueOf(effect));
-        }
-        tag.put(NBT_EXTERNAL_GRANTS, externalList);
-
+        NbtStringSets.write(tag, NBT_EFFECTS, effects, "effects");
+        NbtStringSets.write(tag, NBT_PLAYER_SELECTIONS, playerSelections, "player selections");
+        NbtStringSets.write(tag, NBT_EXTERNAL_GRANTS, externalGrants, "external grants");
         return tag;
     }
 
@@ -267,57 +190,21 @@ public class EffectsData implements IEffects {
         playerSelections.clear();
         externalGrants.clear();
 
-        // Deserialize owned effects (will be synced from GitHub on login)
-        if (tag.contains(NBT_EFFECTS, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(NBT_EFFECTS, Tag.TAG_STRING);
-            if (list.size() > TwilightConfig.MAX_NBT_LIST_SIZE.get()) {
-                throw new IllegalArgumentException("NBT effects list too large: " + list.size() + " (max "
-                        + TwilightConfig.MAX_NBT_LIST_SIZE.get() + ")");
-            }
-            for (int i = 0; i < list.size(); i++) {
-                effects.add(list.getString(i));
-            }
-        }
+        // Owned effects are re-synced from GitHub on login anyway
+        NbtStringSets.read(tag, NBT_EFFECTS, effects, "effects");
+        NbtStringSets.read(tag, NBT_PLAYER_SELECTIONS, playerSelections, "player selections");
+        NbtStringSets.read(tag, NBT_EXTERNAL_GRANTS, externalGrants, "external grants");
 
-        // Deserialize player selections
-        if (tag.contains(NBT_PLAYER_SELECTIONS, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(NBT_PLAYER_SELECTIONS, Tag.TAG_STRING);
-            if (list.size() > TwilightConfig.MAX_NBT_LIST_SIZE.get()) {
-                throw new IllegalArgumentException("NBT player selections list too large: " + list.size() + " (max "
-                        + TwilightConfig.MAX_NBT_LIST_SIZE.get() + ")");
-            }
-            for (int i = 0; i < list.size(); i++) {
-                playerSelections.add(list.getString(i));
-            }
-        }
-
-        // Deserialize external grants (always persist)
-        if (tag.contains(NBT_EXTERNAL_GRANTS, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(NBT_EXTERNAL_GRANTS, Tag.TAG_STRING);
-            if (list.size() > TwilightConfig.MAX_NBT_LIST_SIZE.get()) {
-                throw new IllegalArgumentException("NBT external grants list too large: " + list.size() + " (max "
-                        + TwilightConfig.MAX_NBT_LIST_SIZE.get() + ")");
-            }
-            for (int i = 0; i < list.size(); i++) {
-                externalGrants.add(list.getString(i));
-            }
-        }
-
-        // Re-equip cosmetics based on type:
-        // 1. Player selections: only if still owned
+        // Player picks only come back while still owned, external grants always do
         for (String effect : playerSelections) {
             if (effects.contains(effect)) {
                 equippedEffects.add(effect);
             } else {
                 LOGGER.warn(
-                        "Wait... they aren't coming back? Effect selection '{}' could not be re-equipped (lost ownership - supporter status may have expired)",
+                        "Wait... they aren't coming back? Effect selection '{}' could not be re-equipped (lost ownership, supporter status may have expired)",
                         effect);
             }
         }
-
-        // 2. External grants: always re-equip (regardless of ownership)
-        for (String effect : externalGrants) {
-            equippedEffects.add(effect);
-        }
+        equippedEffects.addAll(externalGrants);
     }
 }

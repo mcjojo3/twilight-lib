@@ -1,17 +1,19 @@
 package mc.sayda.twilight_lib.addon;
 
+import mc.sayda.twilight_lib.api.addon.AddonType;
+import mc.sayda.twilight_lib.api.addon.IAddon;
+import mc.sayda.twilight_lib.client.model.IAddonModel;
+import mc.sayda.twilight_lib.client.tint.TintTextureCompositor;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
-
-import mc.sayda.twilight_lib.api.addon.AddonType;
-import mc.sayda.twilight_lib.api.addon.IAddon;
-import java.util.Optional;
 
 /** A registered addon model and its render options. */
 public record AddonModelInfo(
@@ -30,7 +32,7 @@ public record AddonModelInfo(
 
     @Override
     public ResourceLocation getId() {
-        // Safe conversion for legacy string IDs
+        // Fallback for ids that don't parse, e.g. ones with upper case letters
         return Optional.ofNullable(ResourceLocation.tryParse(id))
                 .orElse(new ResourceLocation("twilight_lib", id.toLowerCase()));
     }
@@ -61,13 +63,10 @@ public record AddonModelInfo(
             return maskTexture;
         }
         if (usePlayerSkin) {
-            // texture is just the shared stub placeholder here, not a real
-            // per-addon texture to derive a mask from - auto-discovery would
-            // wrongly apply whatever mask/stub.png happens to be present (if
-            // any) to every player-skin addon at once.
+            // texture is only the shared stub here, so there is no mask to look up
             return Optional.empty();
         }
-        return mc.sayda.twilight_lib.client.tint.TintTextureCompositor.resolveMask(texture);
+        return TintTextureCompositor.resolveMask(texture);
     }
 
     @Override
@@ -96,12 +95,12 @@ public record AddonModelInfo(
     }
 
     @Override
-    public boolean isVisible(net.minecraft.world.entity.Entity entity) {
+    public boolean isVisible(Entity entity) {
         return true;
     }
 
     @Override
-    public mc.sayda.twilight_lib.client.model.IAddonModel createModel(ModelPart root) {
-        return (mc.sayda.twilight_lib.client.model.IAddonModel) modelFactory.apply(root);
+    public IAddonModel createModel(ModelPart root) {
+        return (IAddonModel) modelFactory.apply(root);
     }
 }

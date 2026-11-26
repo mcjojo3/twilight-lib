@@ -1,13 +1,11 @@
 package mc.sayda.twilight_lib.entity;
 
 import com.mojang.logging.LogUtils;
+import dev.architectury.registry.level.entity.EntityAttributeRegistry;
 import net.minecraft.world.entity.animal.Fox;
 import org.slf4j.Logger;
 
 import java.util.List;
-
-// In 1.21.1, bus parameter is deprecated - MOD bus is implied
-import dev.architectury.registry.level.entity.EntityAttributeRegistry;
 
 public class ModEntityAttributes {
     private static final Logger LOGGER = LogUtils.getLogger();

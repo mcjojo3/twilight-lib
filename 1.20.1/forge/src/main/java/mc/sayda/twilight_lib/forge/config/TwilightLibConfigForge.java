@@ -240,11 +240,9 @@ public class TwilightLibConfigForge {
     }
 
     public static void registerConfig() {
-        // Unlike NeoForge (ModContainer.registerConfig via getActiveContainer()),
-        // Forge 1.20.1 exposes registerConfig directly on ModLoadingContext.
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, COMMON_CONFIG);
 
-        // Link Common TwilightConfig suppliers to Forge Config
+        // Point the common config at the Forge values
         TwilightConfig.ENABLE_TRAILS = ENABLE_TRAILS::get;
         TwilightConfig.ENABLE_ADDONS = ENABLE_ADDONS::get;
         TwilightConfig.ENABLE_EFFECTS = ENABLE_EFFECTS::get;

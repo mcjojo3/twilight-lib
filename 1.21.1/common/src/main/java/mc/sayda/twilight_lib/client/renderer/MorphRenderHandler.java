@@ -25,11 +25,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
-/**
- * Handles rendering of player morphs by creating and managing proxy entities.
- * Ported from legacy Forge implementation to common module.
- */
+/** Renders morphed players by drawing a cached proxy entity in their place. */
 public class MorphRenderHandler {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final Map<UUID, LivingEntity> CACHE = new ConcurrentHashMap<>();
@@ -38,10 +36,15 @@ public class MorphRenderHandler {
     private static int cachedCleanupInterval = 400;
 
     public static void init() {
+        cachedCleanupInterval = configInt(TwilightConfig.MORPH_CACHE_CLEANUP_INTERVAL_TICKS, cachedCleanupInterval);
+    }
+
+    /** Reads an int config value, or returns the fallback if the config isn't loaded yet. */
+    private static int configInt(Supplier<Integer> value, int fallback) {
         try {
-            cachedCleanupInterval = TwilightConfig.MORPH_CACHE_CLEANUP_INTERVAL_TICKS.get();
+            return value.get();
         } catch (Exception e) {
-            // Config not loaded yet
+            return fallback;
         }
     }
 
@@ -72,17 +75,12 @@ public class MorphRenderHandler {
             cleanupStaleEntries(level);
         }
 
+        long threshold = configInt(TwilightConfig.MORPH_PROXY_TICK_THRESHOLD_TICKS, 100);
         for (Map.Entry<UUID, LivingEntity> entry : CACHE.entrySet()) {
             LivingEntity le = entry.getValue();
             if (!le.isRemoved()) {
-                // Only tick if recently rendered
+                // Only animate proxies that were drawn recently
                 Long lastRender = LAST_RENDERED.get(entry.getKey());
-                long threshold = 100;
-                try {
-                    threshold = TwilightConfig.MORPH_PROXY_TICK_THRESHOLD_TICKS.get();
-                } catch (Exception e) {
-                }
-
                 if (lastRender != null && (level.getGameTime() - lastRender) < threshold) {
                     le.tickCount++;
                     if (le instanceof Mob mob)
@@ -200,9 +198,7 @@ public class MorphRenderHandler {
         EntityRenderDispatcher disp = Minecraft.getInstance().getEntityRenderDispatcher();
         int packedLight = disp.getPackedLightCoords(proxy, pt);
 
-        // CustomFoxEntity proxies get a full per-pixel masked tint via
-        // CustomFoxRenderer.getTextureLocation instead - skip the flat multiply here
-        // to avoid double-applying the tint.
+        // Custom foxes already get a masked tint from CustomFoxRenderer, so skip the flat one
         MultiBufferSource effectiveBuffer = (tint == 0xFFFFFF || proxy instanceof CustomFoxEntity) ? buffer
                 : wrapTinted(buffer, tint);
 
@@ -242,8 +238,8 @@ public class MorphRenderHandler {
         return renderType -> new TintedVertexConsumer(delegate.getBuffer(renderType), r, g, b, 1.0F);
     }
 
-    /** Multiplies vertex color by a flat tint. Uniform, non-masked - used for morph targets Twilight Lib doesn't own a renderer for. */
-    private static record TintedVertexConsumer(VertexConsumer delegate, float r, float g, float b, float a)
+    // Flat color multiply for morph targets we don't have our own renderer for
+    private record TintedVertexConsumer(VertexConsumer delegate, float r, float g, float b, float a)
             implements VertexConsumer {
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
@@ -299,12 +295,7 @@ public class MorphRenderHandler {
     }
 
     private static LivingEntity getOrCreateProxy(Player player, ResourceLocation rl) {
-        int maxCacheSize = 1000;
-        try {
-            maxCacheSize = TwilightConfig.MAX_MORPH_PROXY_CACHE_SIZE.get();
-        } catch (Exception e) {
-        }
-
+        int maxCacheSize = configInt(TwilightConfig.MAX_MORPH_PROXY_CACHE_SIZE, 1000);
         if (CACHE.size() >= maxCacheSize && !CACHE.containsKey(player.getUUID())) {
             LOGGER.error("Or, what. Morph cache exceeded maximum size of {}", maxCacheSize);
             return null;

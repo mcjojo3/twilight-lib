@@ -1,16 +1,20 @@
 package mc.sayda.twilight_lib.mixin;
 
+import mc.sayda.twilight_lib.api.model_variant.IModelVariant;
+import mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
 import mc.sayda.twilight_lib.client.ClientModelVariantCache;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.PlayerSkin;
-
+import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Mixin(PlayerInfo.class)
@@ -25,45 +29,29 @@ public class PlayerModelVariantMixin {
         if (originalSkin == null)
             return;
 
-        // Check client player first (for first-person rendering)
+        // The local player reads its own data, so first person is right before any sync arrives
         Minecraft minecraftInstance = Minecraft.getInstance();
         if (minecraftInstance.player != null && minecraftInstance.player.getUUID().equals(playerUUID)) {
             var modelVariantData = DataUtils.getModelVariantData(minecraftInstance.player);
             if (modelVariantData != null && modelVariantData.hasCustomVariant()) {
-                PlayerSkin.Model newModel = modelVariantData.getVariant()
-                        .<Boolean>map(m -> m.isSlim()).<PlayerSkin.Model>map(
-                                slim -> slim ? PlayerSkin.Model.SLIM : PlayerSkin.Model.WIDE)
-                        .orElse(originalSkin.model());
-
-                PlayerSkin newSkin = new PlayerSkin(
-                        originalSkin.texture(),
-                        originalSkin.textureUrl(),
-                        originalSkin.capeTexture(),
-                        originalSkin.elytraTexture(),
-                        newModel,
-                        originalSkin.secure());
-                cir.setReturnValue(newSkin);
+                cir.setReturnValue(twilight_lib$withVariant(originalSkin, modelVariantData.getVariant()));
                 return;
             }
         }
 
-        // For other players, use client-side cache
-        net.minecraft.resources.ResourceLocation cachedVariantId = ClientModelVariantCache.getModelVariant(playerUUID);
+        ResourceLocation cachedVariantId = ClientModelVariantCache.getModelVariant(playerUUID);
         if (cachedVariantId != null) {
-            PlayerSkin.Model newModel = mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry.getInstance()
-                    .get(cachedVariantId)
-                    .<Boolean>map(m -> m.isSlim()).<PlayerSkin.Model>map(
-                            slim -> slim ? PlayerSkin.Model.SLIM : PlayerSkin.Model.WIDE)
-                    .orElse(originalSkin.model());
-
-            PlayerSkin newSkin = new PlayerSkin(
-                    originalSkin.texture(),
-                    originalSkin.textureUrl(),
-                    originalSkin.capeTexture(),
-                    originalSkin.elytraTexture(),
-                    newModel,
-                    originalSkin.secure());
-            cir.setReturnValue(newSkin);
+            cir.setReturnValue(twilight_lib$withVariant(originalSkin,
+                    IModelVariantRegistry.getInstance().get(cachedVariantId)));
         }
+    }
+
+    @Unique
+    private static PlayerSkin twilight_lib$withVariant(PlayerSkin skin, Optional<IModelVariant> variant) {
+        PlayerSkin.Model model = variant
+                .map(v -> v.isSlim() ? PlayerSkin.Model.SLIM : PlayerSkin.Model.WIDE)
+                .orElse(skin.model());
+        return new PlayerSkin(skin.texture(), skin.textureUrl(), skin.capeTexture(), skin.elytraTexture(),
+                model, skin.secure());
     }
 }

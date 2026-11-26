@@ -1,13 +1,22 @@
 package mc.sayda.twilight_lib.network;
 
 import com.mojang.logging.LogUtils;
-import mc.sayda.twilight_lib.capabilities.IMorph;
+import dev.architectury.networking.NetworkManager;
+import dev.architectury.utils.Env;
+import dev.architectury.utils.EnvExecutor;
+import mc.sayda.twilight_lib.TwilightLib;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
-import net.fabricmc.api.Environment;
+import mc.sayda.twilight_lib.capabilities.IMorph;
 import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
 import org.slf4j.Logger;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -15,9 +24,9 @@ import java.util.function.Supplier;
 public class SyncMorphPacket {
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    public static final ResourceLocation ID = new ResourceLocation(mc.sayda.twilight_lib.TwilightLib.MODID, "sync_morph");
+    public static final ResourceLocation ID = new ResourceLocation(TwilightLib.MODID, "sync_morph");
 
-    private static final @javax.annotation.Nonnull UUID SENTINEL_UUID = new UUID(0, 0);
+    private static final UUID SENTINEL_UUID = new UUID(0, 0);
 
     private final UUID playerId;
     private final Optional<ResourceLocation> entity;
@@ -25,13 +34,13 @@ public class SyncMorphPacket {
     private final int tint;
 
     public SyncMorphPacket(UUID playerId, Optional<ResourceLocation> entity, boolean hideNametag, int tint) {
-        this.playerId = java.util.Objects.requireNonNull(playerId, "playerId");
+        this.playerId = Objects.requireNonNull(playerId, "playerId");
         this.entity = entity != null ? entity : Optional.empty();
         this.hideNametag = hideNametag;
         this.tint = tint;
     }
 
-    public SyncMorphPacket(net.minecraft.network.FriendlyByteBuf buf) {
+    public SyncMorphPacket(FriendlyByteBuf buf) {
         UUID id;
         try {
             id = buf.readUUID();
@@ -45,7 +54,7 @@ public class SyncMorphPacket {
         this.tint = buf.readInt();
     }
 
-    public void encode(net.minecraft.network.FriendlyByteBuf buf) {
+    public void encode(FriendlyByteBuf buf) {
         buf.writeUUID(this.playerId);
         buf.writeBoolean(this.entity.isPresent());
         this.entity.ifPresent(buf::writeResourceLocation);
@@ -69,9 +78,8 @@ public class SyncMorphPacket {
         return new SyncMorphPacket(id, entity, hideNametag, tint);
     }
 
-    public void handle(Supplier<dev.architectury.networking.NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() ->
-            dev.architectury.utils.EnvExecutor.runInEnv(dev.architectury.utils.Env.CLIENT, () -> () -> ClientHandler.apply(this)));
+    public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
+        contextSupplier.get().queue(() -> EnvExecutor.runInEnv(Env.CLIENT, () -> () -> ClientHandler.apply(this)));
     }
 
     @Environment(EnvType.CLIENT)
@@ -83,9 +91,8 @@ public class SyncMorphPacket {
                     return;
                 }
 
-                net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-                net.minecraft.world.entity.player.Player player = null;
-
+                Minecraft minecraft = Minecraft.getInstance();
+                Player player = null;
                 if (minecraft.player != null && minecraft.player.getUUID().equals(pkt.playerId)) {
                     player = minecraft.player;
                 } else if (minecraft.level != null) {
@@ -93,7 +100,7 @@ public class SyncMorphPacket {
                 }
 
                 if (player == null) {
-                    LOGGER.warn("Or, what. Player {} not found in level (cached anyway)", pkt.playerId);
+                    LOGGER.debug("Yeah? Well... Player {} isn't loaded here yet, skipped until they come into view", pkt.playerId);
                     return;
                 }
 
@@ -104,8 +111,7 @@ public class SyncMorphPacket {
                 }
 
                 Optional<ResourceLocation> validatedEntity = pkt.entity;
-                if (validatedEntity.isPresent() && !net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
-                        .containsKey(validatedEntity.get())) {
+                if (validatedEntity.isPresent() && !BuiltInRegistries.ENTITY_TYPE.containsKey(validatedEntity.get())) {
                     LOGGER.warn("Or, what. Rejected invalid morph entity from network: '{}'", validatedEntity.get());
                     validatedEntity = Optional.empty();
                 }

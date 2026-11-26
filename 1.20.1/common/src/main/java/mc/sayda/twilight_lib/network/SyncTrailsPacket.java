@@ -1,12 +1,23 @@
 package mc.sayda.twilight_lib.network;
 
+import com.mojang.logging.LogUtils;
+import dev.architectury.networking.NetworkManager;
+import dev.architectury.utils.Env;
+import dev.architectury.utils.EnvExecutor;
 import mc.sayda.twilight_lib.TwilightLib;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
-import net.fabricmc.api.Environment;
+import mc.sayda.twilight_lib.config.TwilightConfig;
 import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import org.slf4j.Logger;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -14,15 +25,15 @@ import java.util.function.Supplier;
 public class SyncTrailsPacket {
     public static final ResourceLocation ID = new ResourceLocation(TwilightLib.MODID, "sync_trails");
 
-    private static final @javax.annotation.Nonnull UUID SENTINEL_UUID = new UUID(0, 0);
-    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private static final UUID SENTINEL_UUID = new UUID(0, 0);
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     private final UUID playerId;
     private final Set<String> trails;
 
     public SyncTrailsPacket(UUID playerId, Set<String> trails) {
-        this.playerId = java.util.Objects.requireNonNull(playerId, "playerId");
-        this.trails = trails != null ? trails : java.util.Collections.emptySet();
+        this.playerId = Objects.requireNonNull(playerId, "playerId");
+        this.trails = trails != null ? trails : Collections.emptySet();
     }
 
     public SyncTrailsPacket(FriendlyByteBuf buf) {
@@ -34,10 +45,9 @@ public class SyncTrailsPacket {
             id = SENTINEL_UUID;
         }
         this.playerId = id;
-        // Use config values for limits
-        int maxColl = mc.sayda.twilight_lib.config.TwilightConfig.NETWORK_MAX_COLLECTION_SIZE.get();
-        int maxStr = mc.sayda.twilight_lib.config.TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
-        this.trails = buf.readCollection(s -> new java.util.HashSet<>(Math.min(s, maxColl)), b -> b.readUtf(maxStr));
+        int maxColl = TwilightConfig.NETWORK_MAX_COLLECTION_SIZE.get();
+        int maxStr = TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
+        this.trails = buf.readCollection(s -> new HashSet<>(Math.min(s, maxColl)), b -> b.readUtf(maxStr));
     }
 
     public void encode(FriendlyByteBuf buf) {
@@ -45,9 +55,8 @@ public class SyncTrailsPacket {
         buf.writeCollection(this.trails, (b, s) -> b.writeUtf(s != null ? s : ""));
     }
 
-    public void handle(Supplier<dev.architectury.networking.NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() ->
-            dev.architectury.utils.EnvExecutor.runInEnv(dev.architectury.utils.Env.CLIENT, () -> () -> ClientHandler.apply(this)));
+    public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
+        contextSupplier.get().queue(() -> EnvExecutor.runInEnv(Env.CLIENT, () -> () -> ClientHandler.apply(this)));
     }
 
     @Environment(EnvType.CLIENT)
@@ -59,9 +68,8 @@ public class SyncTrailsPacket {
                     return;
                 }
 
-                net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-                net.minecraft.world.entity.player.Player player = null;
-
+                Minecraft minecraft = Minecraft.getInstance();
+                Player player = null;
                 if (minecraft.player != null && minecraft.player.getUUID().equals(pkt.playerId)) {
                     player = minecraft.player;
                 } else if (minecraft.level != null) {
@@ -69,7 +77,7 @@ public class SyncTrailsPacket {
                 }
 
                 if (player == null) {
-                    LOGGER.warn("Or, what. Player {} not found in level (cached anyway)", pkt.playerId);
+                    LOGGER.debug("Yeah? Well... Player {} isn't loaded here yet, skipped until they come into view", pkt.playerId);
                     return;
                 }
 

@@ -2,6 +2,7 @@ package mc.sayda.twilight_lib.fabric;
 
 import mc.sayda.twilight_lib.capabilities.*;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.player.Player;
 
 public interface FabricPlayerExtensions {
     IMorph twilight_lib$getMorph();
@@ -16,5 +17,5 @@ public interface FabricPlayerExtensions {
 
     CompoundTag twilight_lib$getPersistentData();
 
-    void twilight_lib$copyFrom(net.minecraft.world.entity.player.Player other);
+    void twilight_lib$copyFrom(Player other);
 }

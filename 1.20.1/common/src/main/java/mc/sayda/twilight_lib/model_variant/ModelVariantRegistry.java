@@ -1,10 +1,10 @@
 package mc.sayda.twilight_lib.model_variant;
 
+import com.mojang.logging.LogUtils;
 import mc.sayda.twilight_lib.api.model_variant.IModelVariant;
 import mc.sayda.twilight_lib.api.model_variant.IModelVariantRegistry;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
 
 import java.util.Collection;
 import java.util.Map;
@@ -23,7 +23,7 @@ public class ModelVariantRegistry implements IModelVariantRegistry {
         return INSTANCE;
     }
 
-    private final Map<ResourceLocation, IModelVariant> VARIANTS = new ConcurrentHashMap<>();
+    private final Map<ResourceLocation, IModelVariant> variants = new ConcurrentHashMap<>();
 
     public ModelVariantRegistry() {
         register(new DefaultModelVariant(new ResourceLocation("twilight_lib", "steve"), "default"));
@@ -33,28 +33,27 @@ public class ModelVariantRegistry implements IModelVariantRegistry {
     @Override
     public void register(IModelVariant variant) {
         if (variant == null || variant.getId() == null) {
-            LOGGER.error(
-                    "Is this the best physical representation you can manifest? Cannot register null variant or variant with null ID");
+            LOGGER.error("Is this the best physical representation you can manifest? Cannot register null variant or variant with null ID");
             return;
         }
-        if (VARIANTS.containsKey(variant.getId())) {
+        if (variants.containsKey(variant.getId())) {
             LOGGER.warn("Model variant ID '{}' already registered, overwriting...", variant.getId());
         }
-        VARIANTS.put(variant.getId(), variant);
+        variants.put(variant.getId(), variant);
     }
 
     @Override
     public Optional<IModelVariant> get(ResourceLocation id) {
-        return Optional.ofNullable(VARIANTS.get(id));
+        return Optional.ofNullable(variants.get(id));
     }
 
     @Override
     public Collection<IModelVariant> getAll() {
-        return VARIANTS.values();
+        return variants.values();
     }
 
     @Override
     public boolean contains(ResourceLocation id) {
-        return VARIANTS.containsKey(id);
+        return variants.containsKey(id);
     }
 }

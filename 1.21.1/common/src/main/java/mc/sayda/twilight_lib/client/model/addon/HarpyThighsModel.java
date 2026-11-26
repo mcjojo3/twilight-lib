@@ -9,8 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Harpy thighs addon - upper leg thighs only.
- * Split from harpy_legs model.
+ * Feathered thighs only, split out of the harpy_legs model.
  * Made with Blockbench 5.0.4
  */
 public class HarpyThighsModel<T extends Entity> extends BaseAddonModel<T> {
@@ -63,17 +62,11 @@ public class HarpyThighsModel<T extends Entity> extends BaseAddonModel<T> {
                         new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(2.0F, 8.0F, 2.0F, 2.2516F, 0.7171F, -0.0915F));
 
-        Body.addOrReplaceChild("Body_r3", CubeListBuilder.create().texOffs(-6, 37).addBox(-2.0F, 0.0F, -6.0F, 4.0F,
-                0.0F, 6.0F, new CubeDeformation(0.0F)),
+        Body.addOrReplaceChild("Body_r3",
+                CubeListBuilder.create().texOffs(-6, 37).addBox(-2.0F, 0.0F, -6.0F, 4.0F, 0.0F, 6.0F,
+                        new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(0.0F, 8.0F, 2.0F, 2.7053F, 0.0F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);
-    }
-
-    @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
-            float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        // Legs are synced with player movement automatically via PlayerAddonLayer
     }
 }

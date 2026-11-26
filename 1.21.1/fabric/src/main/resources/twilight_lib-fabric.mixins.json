@@ -6,7 +6,11 @@
   "compatibilityLevel": "JAVA_21",
   "priority": 1000,
   "mixins": [
-    "FabricPlayerAttributeMixin"
+    "FabricPlayerAttributeMixin",
+    "ServerEntityMixin"
+  ],
+  "client": [
+    "FabricLocalPlayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -20,30 +21,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityMixin extends Entity {
 
-    protected LivingEntityMixin(EntityType<? extends LivingEntity> p_20966_, Level p_20967_) {
-        super(p_20966_, p_20967_);
+    protected LivingEntityMixin(EntityType<? extends LivingEntity> entityType, Level level) {
+        super(entityType, level);
     }
 
     @Redirect(method = "updateFallFlying", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;is(Lnet/minecraft/world/item/Item;)Z"), require = 0)
     private boolean twilight_lib$redirectIsElytra(ItemStack stack, Item item) {
-        if (item == Items.ELYTRA) {
-            LivingEntity entity = (LivingEntity) (Object) this;
-            var attr = entity.getAttribute(ModAttributes.getHolder(ModAttributes.ELYTRA_FLIGHT));
-            if (attr != null && attr.getValue() > 0 && !entity.isInWater()) {
-                return true;
-            }
-        }
-        return stack.is(item);
+        return (item == Items.ELYTRA && twilight_lib$canGlide()) || stack.is(item);
     }
 
     @Redirect(method = "updateFallFlying", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ElytraItem;isFlyEnabled(Lnet/minecraft/world/item/ItemStack;)Z"), require = 0)
     private boolean twilight_lib$redirectIsFlyEnabled(ItemStack stack) {
-        LivingEntity entity = (LivingEntity) (Object) this;
-        var attr = entity.getAttribute(ModAttributes.getHolder(ModAttributes.ELYTRA_FLIGHT));
-        if (attr != null && attr.getValue() > 0 && !entity.isInWater()) {
-            return true;
-        }
-        return ElytraItem.isFlyEnabled(stack);
+        return twilight_lib$canGlide() || ElytraItem.isFlyEnabled(stack);
     }
 
     @Redirect(method = "updateFallFlying", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;hurtAndBreak(ILnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/EquipmentSlot;)V"), require = 0)
@@ -51,7 +40,7 @@ public abstract class LivingEntityMixin extends Entity {
             EquipmentSlot slot) {
         var attr = entity.getAttribute(ModAttributes.getHolder(ModAttributes.ELYTRA_FLIGHT));
         if (attr != null && attr.getValue() > 0) {
-            return; // Don't damage "phantom" elytra
+            return; // no real elytra to wear down
         }
         stack.hurtAndBreak(amount, entity, slot);
     }
@@ -63,19 +52,23 @@ public abstract class LivingEntityMixin extends Entity {
             var attr = self.getAttribute(ModAttributes.getHolder(ModAttributes.ELYTRA_FLIGHT));
             double flightValue = attr != null ? attr.getValue() : 0;
             if (flightValue > 0 && !self.isInWater()) {
-                // input.z > 0 means forward input (W), input.z < 0 means backward input (S)
+                // Forward input boosts along the look direction, backward input brakes
                 if (input.z > 0) {
                     Vec3 look = this.getLookAngle();
                     Vec3 move = this.getDeltaMovement();
                     double boost = flightValue * 0.001;
                     this.setDeltaMovement(move.add(look.x * boost, look.y * boost, look.z * boost));
                 } else if (input.z < 0) {
-                    // Brake effect: scale velocity down smoothly
-                    Vec3 move = this.getDeltaMovement();
-                    this.setDeltaMovement(move.scale(0.95));
+                    this.setDeltaMovement(this.getDeltaMovement().scale(0.95));
                 }
             }
         }
     }
 
+    @Unique
+    private boolean twilight_lib$canGlide() {
+        LivingEntity self = (LivingEntity) (Object) this;
+        var attr = self.getAttribute(ModAttributes.getHolder(ModAttributes.ELYTRA_FLIGHT));
+        return attr != null && attr.getValue() > 0 && !self.isInWater();
+    }
 }

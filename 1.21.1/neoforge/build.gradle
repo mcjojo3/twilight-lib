@@ -24,15 +24,10 @@ configurations {
     developmentNeoForge.extendsFrom common
 }
 
-
-
 dependencies {
     neoForge "net.neoforged:neoforge:${rootProject.property('1_21_1_neoforge_version')}"
     modApi "dev.architectury:architectury-neoforge:${rootProject.property('1_21_1_architectury_version')}"
 
-    // Force inclusion of dependencies if Loom fails to map them
-
-    // jsr305 is now in allprojects
     // Remove the next line if you don't actually depend on the common code
     common(project(path: ":1.21.1:common", configuration: "namedElements")) { transitive = false }
     shadowCommon(project(path: ":1.21.1:common", configuration: "transformProductionNeoForge")) { transitive = false }

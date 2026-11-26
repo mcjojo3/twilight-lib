@@ -24,17 +24,16 @@ public class BeanieModel<T extends Entity> extends BaseAddonModel<T> {
         MeshDefinition meshdefinition = new MeshDefinition();
         PartDefinition partdefinition = meshdefinition.getRoot();
 
-        PartDefinition head = partdefinition
-                .addOrReplaceChild("head",
-                        CubeListBuilder.create().texOffs(0, 26).addBox(-4.5F, -10.0F, -4.5F, 9.0F, 3.0F, 9.0F,
-                                new CubeDeformation(0.0F)),
-                        PartPose.offsetAndRotation(0.0F, 8.0F, 0.0F, 0.0F, 0.0F, 0.0F));
+        PartDefinition head = partdefinition.addOrReplaceChild("head",
+                CubeListBuilder.create().texOffs(0, 26).addBox(-4.5F, -10.0F, -4.5F, 9.0F, 3.0F, 9.0F,
+                        new CubeDeformation(0.0F)),
+                PartPose.offsetAndRotation(0.0F, 8.0F, 0.0F, 0.0F, 0.0F, 0.0F));
 
         PartDefinition bone = head.addOrReplaceChild("bone",
-                CubeListBuilder.create().texOffs(0, 15)
-                        .addBox(-0.0558F, 6.3149F, -3.5F, 6.0F, 3.0F, 7.0F, new CubeDeformation(0.0F)).texOffs(0, 16)
-                        .addBox(2.1242F, 4.3149F, -3.5F, 4.0F, 2.0F, 7.0F, new CubeDeformation(0.0F)).texOffs(0, 31)
-                        .addBox(3.1242F, 3.3149F, -1.0F, 2.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
+                CubeListBuilder.create()
+                        .texOffs(0, 15).addBox(-0.0558F, 6.3149F, -3.5F, 6.0F, 3.0F, 7.0F, new CubeDeformation(0.0F))
+                        .texOffs(0, 16).addBox(2.1242F, 4.3149F, -3.5F, 4.0F, 2.0F, 7.0F, new CubeDeformation(0.0F))
+                        .texOffs(0, 31).addBox(3.1242F, 3.3149F, -1.0F, 2.0F, 2.0F, 2.0F, new CubeDeformation(0.0F)),
                 PartPose.offsetAndRotation(0.0F, -18.0F, -1.0F, -1.5708F, -1.2654F, 1.5708F));
 
         PartDefinition bone2 = bone.addOrReplaceChild("bone2",

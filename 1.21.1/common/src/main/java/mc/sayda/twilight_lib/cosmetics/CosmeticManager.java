@@ -11,31 +11,24 @@ import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Unified manager for granting and syncing player cosmetics.
- * Consolidates logic previously duplicated in TwilightLib and
- * TwilightLibCommands.
- */
+/** Grants and syncs player cosmetics. */
 public class CosmeticManager {
 
-    /** Re-syncs all of a player's cosmetics, optionally playing spawn effects. */
+    /** Re-syncs all of a player's cosmetics, including supporter grants, optionally playing spawn effects. */
     public static void resyncAll(ServerPlayer player, boolean triggerSpawnEffects) {
         if (player == null || player.isRemoved())
             return;
 
-        // 1. Process Supporter Grants
         applySupporterGrants(player);
 
-        // 2. Sync Morph
         IMorph morph = DataUtils.getMorphData(player);
         if (morph != null) {
             NetworkHandler.sendMorphToAll(
-                    SyncMorphPacket.of(player.getUUID(), morph.getEntityType(), morph.isNametagHidden()));
+                    SyncMorphPacket.of(player.getUUID(), morph.getEntityType(), morph.isNametagHidden(), morph.getTint()));
             player.refreshDimensions();
             DataUtils.getPersistentData(player).put(TwilightConstants.NBT_MORPH, morph.serialize());
         }
 
-        // 3. Sync Addons
         IAddons addons = DataUtils.getAddonsData(player);
         if (addons != null) {
             NetworkHandler.sendAddonsToAll(
@@ -43,14 +36,12 @@ public class CosmeticManager {
             DataUtils.getPersistentData(player).put(TwilightConstants.NBT_ADDONS, addons.serialize());
         }
 
-        // 4. Sync Trails
         ITrails trails = DataUtils.getTrailsData(player);
         if (trails != null) {
             NetworkHandler.sendTrailsToAll(new SyncTrailsPacket(player.getUUID(), trails.getActiveTrails()));
             DataUtils.getPersistentData(player).put(TwilightConstants.NBT_TRAILS, trails.serialize());
         }
 
-        // 5. Sync Effects
         IEffects effects = DataUtils.getEffectsData(player);
         if (effects != null) {
             NetworkHandler.sendEffectsToAll(
@@ -58,14 +49,13 @@ public class CosmeticManager {
             DataUtils.getPersistentData(player).put(TwilightConstants.NBT_EFFECTS, effects.serialize());
         }
 
-        // 6. Sync Model Variant
         IModelVariant modelVariant = DataUtils.getModelVariantData(player);
         if (modelVariant != null) {
             NetworkHandler.sendModelVariantToAll(SyncModelVariantPacket.of(player.getUUID(), modelVariant));
             DataUtils.getPersistentData(player).put(TwilightConstants.NBT_MODEL_VARIANT, modelVariant.serialize());
         }
 
-        // 7. Sync OTHERS to SELF (Catch-up sync for others' cosmetics)
+        // Catch the player up on everyone else's cosmetics
         NetworkHandler.sendAllMorphsToPlayer(player);
         NetworkHandler.sendAllAddonsToPlayer(player);
         NetworkHandler.sendAllTrailsToPlayer(player);
@@ -77,13 +67,9 @@ public class CosmeticManager {
         resyncAll(player, true);
     }
 
-    /**
-     * Checks supporter status and grants/revokes cosmetics based on their
-     * tier/manual grants.
-     */
+    /** Brings a supporter's owned trails, addons and effects in line with their tier and manual grants. */
     public static void applySupporterGrants(ServerPlayer player) {
-        String uuid = player.getStringUUID();
-        Optional<SupporterData> supporterData = SupporterService.getSupporterData(uuid);
+        Optional<SupporterData> supporterData = SupporterService.getSupporterData(player.getStringUUID());
 
         if (supporterData.isPresent()) {
             SupporterData data = supporterData.get();
@@ -91,7 +77,6 @@ public class CosmeticManager {
             Set<String> allAddons = data.getAllAddons();
             Set<String> allEffects = data.getAllEffects();
 
-            // Trails
             ITrails trails = DataUtils.getTrailsData(player);
             if (trails instanceof TrailsData trailsData) {
                 Set<String> currentOwned = new HashSet<>(trails.getTrails());
@@ -99,7 +84,6 @@ public class CosmeticManager {
                 allTrails.stream().filter(t -> !currentOwned.contains(t)).forEach(trails::addTrail);
             }
 
-            // Addons
             IAddons addons = DataUtils.getAddonsData(player);
             if (addons instanceof AddonsData addonsData) {
                 Set<String> currentOwned = new HashSet<>(addons.getAddons());
@@ -107,7 +91,6 @@ public class CosmeticManager {
                 allAddons.stream().filter(a -> !currentOwned.contains(a)).forEach(addons::addAddon);
             }
 
-            // Effects
             IEffects effects = DataUtils.getEffectsData(player);
             if (effects instanceof EffectsData effectsData) {
                 Set<String> currentOwned = new HashSet<>(effects.getEffects());

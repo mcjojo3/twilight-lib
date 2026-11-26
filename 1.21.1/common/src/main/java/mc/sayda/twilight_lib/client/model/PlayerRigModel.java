@@ -74,7 +74,7 @@ public class PlayerRigModel<T extends Entity> extends EntityModel<T> {
 
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, int color) {
-        // Use 4-parameter render (no color tint) for morph models
+        // Morph models aren't tinted
         head.render(poseStack, vertexConsumer, packedLight, packedOverlay);
         body.render(poseStack, vertexConsumer, packedLight, packedOverlay);
         rightArm.render(poseStack, vertexConsumer, packedLight, packedOverlay);

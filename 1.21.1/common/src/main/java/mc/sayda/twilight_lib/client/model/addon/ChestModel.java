@@ -27,7 +27,7 @@ public class ChestModel<T extends Entity> extends BaseAddonModel<T> {
         PartDefinition Body = partdefinition.addOrReplaceChild("Body", CubeListBuilder.create(),
                 PartPose.offset(0.0F, 0.0F, 0.0F));
 
-        // Chest layer (uses player skin - 64x64 texture)
+        // Textured from the player skin
         PartDefinition Chest_r1 = Body.addOrReplaceChild("Chest_r1",
                 CubeListBuilder.create().texOffs(16, 21).addBox(-3.9F, -2.0F, -2.0F, 7.8F, 2.0F, 4.0F,
                         new CubeDeformation(0.0F)),

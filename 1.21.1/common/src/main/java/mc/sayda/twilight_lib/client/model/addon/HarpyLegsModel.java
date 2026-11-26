@@ -9,7 +9,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
 /**
- * Harpy legs addon - digitigrade bird-like legs.
+ * Digitigrade bird legs.
  * Made with Blockbench 5.0.4
  */
 public class HarpyLegsModel<T extends Entity> extends BaseAddonModel<T> {
@@ -63,12 +63,5 @@ public class HarpyLegsModel<T extends Entity> extends BaseAddonModel<T> {
                 PartPose.offsetAndRotation(0.6F, 2.9667F, -1.4677F, -0.6981F, 0.0F, 0.0F));
 
         return LayerDefinition.create(meshdefinition, 64, 64);
-    }
-
-    @Override
-    public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw,
-            float headPitch) {
-        super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
-        // Legs are synced with player movement automatically via PlayerAddonLayer
     }
 }

@@ -17,7 +17,6 @@ public class KitsuneSnoutModel<T extends Entity> extends BaseAddonModel<T> {
         ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, "kitsune_snout"), "main");
 
     public KitsuneSnoutModel(ModelPart root) {
-        // Only get the Head part since snout is attached to the head
         this.head = getChildSafe(root, "Head");
     }
 
@@ -37,6 +36,4 @@ public class KitsuneSnoutModel<T extends Entity> extends BaseAddonModel<T> {
 
         return LayerDefinition.create(meshdefinition, 64, 64);
     }
-    // Note: setupAnim and renderToBuffer are handled by BaseAddonModel
-    // Note: getters are handled by BaseAddonModel
 }

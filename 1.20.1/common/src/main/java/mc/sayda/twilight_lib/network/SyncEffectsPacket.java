@@ -1,29 +1,42 @@
 package mc.sayda.twilight_lib.network;
 
+import com.mojang.logging.LogUtils;
+import dev.architectury.networking.NetworkManager;
+import dev.architectury.utils.Env;
+import dev.architectury.utils.EnvExecutor;
 import mc.sayda.twilight_lib.TwilightLib;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
-import net.fabricmc.api.Environment;
+import mc.sayda.twilight_lib.config.TwilightConfig;
+import mc.sayda.twilight_lib.cosmetics.SpawnEffectHandler;
 import net.fabricmc.api.EnvType;
+import net.fabricmc.api.Environment;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import org.slf4j.Logger;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 public class SyncEffectsPacket {
     public static final ResourceLocation ID = new ResourceLocation(TwilightLib.MODID, "sync_effects");
 
-    private static final @javax.annotation.Nonnull UUID SENTINEL_UUID = new UUID(0, 0);
-    private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+    private static final UUID SENTINEL_UUID = new UUID(0, 0);
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     private final UUID playerId;
     private final Set<String> effects;
     private final boolean spawnEffect;
 
     public SyncEffectsPacket(UUID playerId, Set<String> effects, boolean spawnEffect) {
-        this.playerId = java.util.Objects.requireNonNull(playerId, "playerId");
-        this.effects = effects != null ? effects : java.util.Collections.emptySet();
+        this.playerId = Objects.requireNonNull(playerId, "playerId");
+        this.effects = effects != null ? effects : Collections.emptySet();
         this.spawnEffect = spawnEffect;
     }
 
@@ -40,26 +53,24 @@ public class SyncEffectsPacket {
             id = SENTINEL_UUID;
         }
         this.playerId = id;
-        // Use config values for limits
-        int maxColl = mc.sayda.twilight_lib.config.TwilightConfig.NETWORK_MAX_COLLECTION_SIZE.get();
-        int maxStr = mc.sayda.twilight_lib.config.TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
-        this.effects = buf.readCollection(s -> new java.util.HashSet<>(Math.min(s, maxColl)), b -> b.readUtf(maxStr));
+        int maxColl = TwilightConfig.NETWORK_MAX_COLLECTION_SIZE.get();
+        int maxStr = TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
+        this.effects = buf.readCollection(s -> new HashSet<>(Math.min(s, maxColl)), b -> b.readUtf(maxStr));
         this.spawnEffect = buf.readBoolean();
     }
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeUUID(this.playerId);
-        int maxStr = mc.sayda.twilight_lib.config.TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
-        java.util.Set<String> safeEffects = this.effects.stream()
+        int maxStr = TwilightConfig.NETWORK_MAX_STRING_LENGTH.get();
+        Set<String> safeEffects = this.effects.stream()
                 .filter(s -> s != null && s.length() <= maxStr)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         buf.writeCollection(safeEffects, FriendlyByteBuf::writeUtf);
         buf.writeBoolean(this.spawnEffect);
     }
 
-    public void handle(Supplier<dev.architectury.networking.NetworkManager.PacketContext> contextSupplier) {
-        contextSupplier.get().queue(() ->
-            dev.architectury.utils.EnvExecutor.runInEnv(dev.architectury.utils.Env.CLIENT, () -> () -> ClientHandler.apply(this)));
+    public void handle(Supplier<NetworkManager.PacketContext> contextSupplier) {
+        contextSupplier.get().queue(() -> EnvExecutor.runInEnv(Env.CLIENT, () -> () -> ClientHandler.apply(this)));
     }
 
     @Environment(EnvType.CLIENT)
@@ -71,9 +82,8 @@ public class SyncEffectsPacket {
                     return;
                 }
 
-                net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-                net.minecraft.world.entity.player.Player player = null;
-
+                Minecraft minecraft = Minecraft.getInstance();
+                Player player = null;
                 if (minecraft.player != null && minecraft.player.getUUID().equals(pkt.playerId)) {
                     player = minecraft.player;
                 } else if (minecraft.level != null) {
@@ -81,7 +91,7 @@ public class SyncEffectsPacket {
                 }
 
                 if (player == null) {
-                    LOGGER.warn("Or, what. Player {} not found in level (cached anyway)", pkt.playerId);
+                    LOGGER.debug("Yeah? Well... Player {} isn't loaded here yet, skipped until they come into view", pkt.playerId);
                     return;
                 }
 
@@ -93,7 +103,7 @@ public class SyncEffectsPacket {
 
                 data.syncEquippedFromPacket(pkt.effects);
                 if (pkt.spawnEffect) {
-                    mc.sayda.twilight_lib.cosmetics.SpawnEffectHandler.scheduleSpawnEffect(player.getUUID());
+                    SpawnEffectHandler.scheduleSpawnEffect(player.getUUID());
                 }
                 LOGGER.debug("Want to see something neat? Synced {} active effects for {}", pkt.effects.size(),
                         player.getName().getString());

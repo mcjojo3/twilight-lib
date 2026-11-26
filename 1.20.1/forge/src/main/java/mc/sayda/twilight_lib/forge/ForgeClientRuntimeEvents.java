@@ -14,19 +14,14 @@ public class ForgeClientRuntimeEvents {
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         PlayerRenderer playerRenderer = event.getRenderer();
-        if (playerRenderer != null) {
-            // Morph rendering cancellation
-            boolean cancelled = MorphRenderHandler.onRenderPlayerPre(
-                    event.getEntity(),
-                    playerRenderer,
-                    event.getPartialTick(),
-                    event.getPoseStack(),
-                    event.getMultiBufferSource(),
-                    event.getPackedLight());
-
-            if (cancelled) {
-                event.setCanceled(true);
-            }
+        if (playerRenderer != null && MorphRenderHandler.onRenderPlayerPre(
+                event.getEntity(),
+                playerRenderer,
+                event.getPartialTick(),
+                event.getPoseStack(),
+                event.getMultiBufferSource(),
+                event.getPackedLight())) {
+            event.setCanceled(true);
         }
     }
 }

@@ -31,7 +31,10 @@ public class SupporterService {
 
     private static final AtomicReference<Map<String, SupporterData>> supporterCache = new AtomicReference<>(
             new ConcurrentHashMap<>());
+    private static final long FAILURE_COOLDOWN_MS = 5L * 60L * 1000L;
+
     private static volatile long lastFetchTime = 0;
+    private static volatile long lastFailureTime = 0;
     private static final AtomicReference<CompletableFuture<Void>> activeFetch = new AtomicReference<>(null);
 
     public static CompletableFuture<Void> fetchSupporters() {
@@ -47,6 +50,10 @@ public class SupporterService {
         if (currentTime - lastFetchTime < cacheDurationMs && !supporterCache.get().isEmpty()) {
             return CompletableFuture.completedFuture(null);
         }
+        // Offline, every login would otherwise start another full round of retries
+        if (currentTime - lastFailureTime < FAILURE_COOLDOWN_MS) {
+            return CompletableFuture.completedFuture(null);
+        }
 
         CompletableFuture<Void> currentFetch = activeFetch.get();
         if (currentFetch != null && !currentFetch.isDone()) {
@@ -55,27 +62,25 @@ public class SupporterService {
 
         CompletableFuture<Void> nextFetch = CompletableFuture.runAsync(() -> {
             try {
-                boolean primarySuccess = false;
-                try {
-                    LOGGER.info("Here you go! Refreshing supporter data...");
-                    if (fetchFromUrlWithRetries(SUPPORTERS_URL)) {
-                        primarySuccess = true;
-                        lastFetchTime = System.currentTimeMillis();
-                    }
-                } catch (Exception e) {
-                    LOGGER.warn("How did I?! Uuuughh! Primary URL failed: {}", e.getMessage());
+                LOGGER.info("Here you go! Refreshing supporter data...");
+                String error = fetchFromUrlWithRetries(SUPPORTERS_URL);
+
+                // A backup on the same URL would only repeat the same failure
+                String backupUrl = backupUrl();
+                if (error != null && !backupUrl.isBlank() && !backupUrl.equals(SUPPORTERS_URL)) {
+                    error = fetchFromUrlWithRetries(backupUrl);
                 }
 
-                if (!primarySuccess) {
-                    try {
-                        String backupUrl = TwilightConfig.SUPPORTER_BACKUP_URL.get();
-                        if (fetchFromUrlWithRetries(backupUrl)) {
-                            lastFetchTime = System.currentTimeMillis();
-                        }
-                    } catch (Exception e) {
-                        LOGGER.error("How did I?! Uuuughh! Both supporter URLs failed: {}", e.getMessage());
-                    }
+                if (error == null) {
+                    lastFetchTime = System.currentTimeMillis();
+                } else {
+                    lastFailureTime = System.currentTimeMillis();
+                    LOGGER.warn("How did I?! Uuuughh! Couldn't fetch supporter data, trying again later: {}", error);
                 }
+            } catch (Exception e) {
+                lastFailureTime = System.currentTimeMillis();
+                LOGGER.warn("How did I?! Uuuughh! Couldn't fetch supporter data, trying again later: {}",
+                        e.getMessage());
             } finally {
                 activeFetch.set(null);
             }
@@ -89,8 +94,17 @@ public class SupporterService {
         }
     }
 
-    /** Fetches supporters from a URL, with retries. Returns true on success. */
-    private static boolean fetchFromUrlWithRetries(String urlString) {
+    private static String backupUrl() {
+        try {
+            String url = TwilightConfig.SUPPORTER_BACKUP_URL.get();
+            return url == null ? "" : url;
+        } catch (IllegalStateException e) {
+            return ""; // config not loaded yet
+        }
+    }
+
+    /** Fetches supporters from a URL, with retries. Returns null on success, else the last error. */
+    private static String fetchFromUrlWithRetries(String urlString) {
         int maxRetries = 3;
         int retryDelay = 2000;
         try {
@@ -100,32 +114,33 @@ public class SupporterService {
             // config not loaded yet, keep the defaults
         }
 
+        String error = null;
         for (int attempt = 0; attempt <= maxRetries; attempt++) {
             if (attempt > 0) {
-                LOGGER.info("While I wait, I will stay happy! Retry attempt {}/{} for {}", attempt, maxRetries,
+                LOGGER.debug("While I wait, I will stay happy! Retry attempt {}/{} for {}", attempt, maxRetries,
                         urlString);
                 try {
                     Thread.sleep(retryDelay);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    return false;
+                    return "interrupted";
                 }
             }
 
-            if (fetchFromUrl(urlString)) {
+            error = fetchFromUrl(urlString);
+            if (error == null) {
                 if (attempt > 0) {
                     LOGGER.info("We are going to be best friends! Retry successful on attempt {}", attempt + 1);
                 }
-                return true;
+                return null;
             }
+            LOGGER.debug("How did I?! Uuuughh! Attempt {} failed for {}: {}", attempt + 1, urlString, error);
         }
-
-        LOGGER.warn("How did I?! Uuuughh! All {} retry attempts failed for {}", maxRetries + 1, urlString);
-        return false;
+        return error + " (" + (maxRetries + 1) + " attempts on " + urlString + ")";
     }
 
-    /** Fetches supporters from a URL. Returns true on success. */
-    private static boolean fetchFromUrl(String urlString) {
+    /** Fetches supporters from a URL. Returns null on success, else what went wrong. */
+    private static String fetchFromUrl(String urlString) {
         HttpURLConnection conn = null;
         try {
             URL url = URI.create(urlString).toURL();
@@ -147,15 +162,13 @@ public class SupporterService {
             if (responseCode == 200) {
                 try (InputStreamReader isr = new InputStreamReader(conn.getInputStream())) {
                     parseSupportersJsonFromReader(isr);
-                    return true;
+                    return null;
                 }
             } else {
-                LOGGER.warn("How did I?! Uuuughh! Failed to fetch from {}. Response code: {}", urlString, responseCode);
-                return false;
+                return "response code " + responseCode;
             }
         } catch (Exception e) {
-            LOGGER.error("How did I?! Uuuughh! Error fetching from {}: {}", urlString, e.getMessage());
-            return false;
+            return e.getMessage();
         } finally {
             if (conn != null) {
                 conn.disconnect();
@@ -169,7 +182,6 @@ public class SupporterService {
      */
     private static void parseSupportersJsonFromReader(InputStreamReader reader) {
         Map<String, SupporterData> newCache = new ConcurrentHashMap<>();
-
         try {
             Gson gson = new Gson();
             JsonObject root = gson.fromJson(reader, JsonObject.class);
@@ -258,7 +270,7 @@ public class SupporterService {
                     SupporterData data = new SupporterData(uuid, name, tier, manualTrails, manualAddons, manualEffects);
                     newCache.put(uuid, data);
                 } catch (Exception entryError) {
-                    LOGGER.warn("Or, what. Skipping malformed supporter entry: {}",
+                    LOGGER.warn("This will be fine! Things break all the time. Skipping malformed supporter entry: {}",
                             entryError.getMessage());
                 }
             }
@@ -330,6 +342,7 @@ public class SupporterService {
     /** Refetches even if the cache is still fresh. */
     public static CompletableFuture<Void> forceRefresh() {
         lastFetchTime = 0;
+        lastFailureTime = 0;
         return fetchSupporters();
     }
 }

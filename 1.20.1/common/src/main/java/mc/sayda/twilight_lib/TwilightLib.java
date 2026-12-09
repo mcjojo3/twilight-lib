@@ -104,12 +104,12 @@ public class TwilightLib {
                 return;
 
             CosmeticManager.resyncAll(player);
-            LOGGER.info("Twilight Lib: Processed cosmetics for supporter {}", player.getGameProfile().getName());
+            LOGGER.debug("Twilight Lib: Processed cosmetics for supporter {}", player.getGameProfile().getName());
         }));
     }
 
     private static void onPlayerLogin(ServerPlayer loggedInPlayer) {
-        LOGGER.info("We are going to be best friends! Player {} logged in",
+        LOGGER.debug("We are going to be best friends! Player {} logged in",
                 loggedInPlayer.getGameProfile().getName());
 
         // Capability data is already restored by the platform side at this point.

@@ -1,7 +1,6 @@
 package mc.sayda.twilight_lib.forge;
 
 import mc.sayda.twilight_lib.TwilightLib;
-import mc.sayda.twilight_lib.addon.AddonInit;
 import mc.sayda.twilight_lib.addon.AddonRegistry;
 import mc.sayda.twilight_lib.client.model.PlayerRigModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestArmorModel;
@@ -24,8 +23,7 @@ public class ForgeClientEvents {
     public static void onRegisterLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         TwilightLib.LOGGER.info("Twilight Lib: Manually registering model layer definitions for Forge...");
 
-        // Addons have to exist before their layers can be registered
-        AddonInit.registerAddons();
+        // Addons are already registered by TwilightLibClient.init() in the mod constructor
 
         event.registerLayerDefinition(PlayerRigModel.LAYER_LOCATION, PlayerRigModel::createBodyLayer);
         event.registerLayerDefinition(ChestArmorModel.LAYER_LOCATION, ChestArmorModel::createBodyLayer);

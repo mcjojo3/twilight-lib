@@ -17,6 +17,7 @@ public abstract class BaseAddon implements IAddon {
     private final ResourceLocation texture;
     private final Set<String> requiredModIds;
     private final Set<BodyPart> hiddenBodyParts;
+    private final Set<String> hiddenAddons;
 
     protected BaseAddon(ResourceLocation id, AddonType type, ModelLayerLocation layerLocation,
             Supplier<LayerDefinition> layerDefinition, ResourceLocation texture) {
@@ -32,6 +33,12 @@ public abstract class BaseAddon implements IAddon {
     protected BaseAddon(ResourceLocation id, AddonType type, ModelLayerLocation layerLocation,
             Supplier<LayerDefinition> layerDefinition, ResourceLocation texture,
             Set<String> requiredModIds, Set<BodyPart> hiddenBodyParts) {
+        this(id, type, layerLocation, layerDefinition, texture, requiredModIds, hiddenBodyParts, Set.of());
+    }
+
+    protected BaseAddon(ResourceLocation id, AddonType type, ModelLayerLocation layerLocation,
+            Supplier<LayerDefinition> layerDefinition, ResourceLocation texture,
+            Set<String> requiredModIds, Set<BodyPart> hiddenBodyParts, Set<String> hiddenAddons) {
         this.id = id;
         this.type = type;
         this.layerLocation = layerLocation;
@@ -39,6 +46,7 @@ public abstract class BaseAddon implements IAddon {
         this.texture = texture;
         this.requiredModIds = requiredModIds;
         this.hiddenBodyParts = hiddenBodyParts;
+        this.hiddenAddons = hiddenAddons;
     }
 
     @Override
@@ -74,5 +82,10 @@ public abstract class BaseAddon implements IAddon {
     @Override
     public Set<BodyPart> getHiddenBodyParts() {
         return hiddenBodyParts;
+    }
+
+    @Override
+    public Set<String> getHiddenAddons() {
+        return hiddenAddons;
     }
 }

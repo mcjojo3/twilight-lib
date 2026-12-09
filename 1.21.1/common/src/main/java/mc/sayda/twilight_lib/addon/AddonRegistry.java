@@ -119,7 +119,7 @@ public class AddonRegistry implements IAddonRegistry {
                 hidePlayerModel, forceAllTranslucent, modTags, Set.of());
     }
 
-    /** Registers an addon without a tint mask. */
+    /** Registers an addon that hides no other addons and has no tint mask. */
     public static void registerAddon(String id, ModelLayerLocation layerLocation,
             Supplier<LayerDefinition> layerDefinitionSupplier,
             Function<ModelPart, ?> modelFactory,
@@ -131,7 +131,39 @@ public class AddonRegistry implements IAddonRegistry {
             Set<String> modTags,
             Set<BodyPart> hiddenBodyParts) {
         registerAddon(id, layerLocation, layerDefinitionSupplier, modelFactory, texture, usePlayerSkin, translucent,
-                hidePlayerModel, forceAllTranslucent, modTags, hiddenBodyParts, null);
+                hidePlayerModel, forceAllTranslucent, modTags, hiddenBodyParts, Set.of());
+    }
+
+    /** Registers an addon without a tint mask. */
+    public static void registerAddon(String id, ModelLayerLocation layerLocation,
+            Supplier<LayerDefinition> layerDefinitionSupplier,
+            Function<ModelPart, ?> modelFactory,
+            ResourceLocation texture,
+            boolean usePlayerSkin,
+            boolean translucent,
+            boolean hidePlayerModel,
+            boolean forceAllTranslucent,
+            Set<String> modTags,
+            Set<BodyPart> hiddenBodyParts,
+            Set<String> hiddenAddons) {
+        registerAddon(id, layerLocation, layerDefinitionSupplier, modelFactory, texture, usePlayerSkin, translucent,
+                hidePlayerModel, forceAllTranslucent, modTags, hiddenBodyParts, hiddenAddons, null);
+    }
+
+    /** Registers an addon with a tint mask that hides no other addons. */
+    public static void registerAddon(String id, ModelLayerLocation layerLocation,
+            Supplier<LayerDefinition> layerDefinitionSupplier,
+            Function<ModelPart, ?> modelFactory,
+            ResourceLocation texture,
+            boolean usePlayerSkin,
+            boolean translucent,
+            boolean hidePlayerModel,
+            boolean forceAllTranslucent,
+            Set<String> modTags,
+            Set<BodyPart> hiddenBodyParts,
+            ResourceLocation maskTexture) {
+        registerAddon(id, layerLocation, layerDefinitionSupplier, modelFactory, texture, usePlayerSkin, translucent,
+                hidePlayerModel, forceAllTranslucent, modTags, hiddenBodyParts, Set.of(), maskTexture);
     }
 
     /**
@@ -144,6 +176,7 @@ public class AddonRegistry implements IAddonRegistry {
      * @param forceAllTranslucent draw every other active addon at 50% opacity
      * @param modTags             mods it needs, any one is enough (empty = always loads)
      * @param hiddenBodyParts     player parts hidden while it's worn
+     * @param hiddenAddons        other addons not drawn while it's worn (bare ids mean twilight_lib:)
      * @param maskTexture         tint mask (alpha = tint strength), or null for a flat tint
      */
     public static void registerAddon(String id, ModelLayerLocation layerLocation,
@@ -156,6 +189,7 @@ public class AddonRegistry implements IAddonRegistry {
             boolean forceAllTranslucent,
             Set<String> modTags,
             Set<BodyPart> hiddenBodyParts,
+            Set<String> hiddenAddons,
             ResourceLocation maskTexture) {
         if (id == null || id.trim().isEmpty()) {
             LOGGER.error("Or, what. Cannot register addon with null or empty ID");
@@ -193,7 +227,7 @@ public class AddonRegistry implements IAddonRegistry {
 
         ADDONS.put(id, new AddonModelInfo(id, layerLocation, layerDefinitionSupplier, modelFactory, texture,
                 usePlayerSkin, translucent, hidePlayerModel, forceAllTranslucent, effectiveModTags,
-                effectiveHiddenParts, Optional.ofNullable(maskTexture)));
+                effectiveHiddenParts, hiddenAddons, Optional.ofNullable(maskTexture)));
 
         String modInfo = effectiveModTags.isEmpty() ? "all mods" : String.join(", ", effectiveModTags);
         String partsInfo = effectiveHiddenParts.isEmpty() ? "none"

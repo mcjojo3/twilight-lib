@@ -24,7 +24,7 @@ public class CustomFoxRenderer extends FoxRenderer {
     private static final ResourceLocation GRAY_FOX_TEXTURE = ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, "textures/entity/fox/gray_fox.png");
 
     // One mask for every color, they all share the same UV layout
-    private static final ResourceLocation FOX_TINT_MASK = ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, "textures/entity/fox/mask/fox.png");
+    private static final ResourceLocation FOX_TINT_MASK = ResourceLocation.fromNamespaceAndPath(TwilightLib.MODID, "textures/entity/fox/mask/tint/fox.png");
 
     public CustomFoxRenderer(EntityRendererProvider.Context context) {
         super(context);

@@ -32,7 +32,7 @@ public class KitsuneEarsModel<T extends Entity> extends BaseAddonModel<T> {
 
         PartDefinition RightEarTip2_r1 = Head.addOrReplaceChild("RightEarTip2_r1",
                 CubeListBuilder.create()
-                        .texOffs(2, 10)
+                        .texOffs(0, 10)
                         .addBox(-0.25F, -2.75F, -0.5F, 2.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))
                         .texOffs(10, 7)
                         .addBox(-1.25F, -1.75F, -0.5F, 3.0F, 1.0F, 1.0F, new CubeDeformation(0.0F))

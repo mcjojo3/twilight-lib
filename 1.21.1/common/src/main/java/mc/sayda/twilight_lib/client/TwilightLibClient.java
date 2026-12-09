@@ -12,6 +12,7 @@ import mc.sayda.twilight_lib.addon.AddonRegistry;
 import mc.sayda.twilight_lib.client.model.PlayerRigModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestArmorModel;
 import mc.sayda.twilight_lib.client.model.addon.MermaidTailModel;
+import mc.sayda.twilight_lib.client.model.addon.SirenModel;
 import mc.sayda.twilight_lib.client.renderer.CustomFoxRenderer;
 import mc.sayda.twilight_lib.client.renderer.MorphRenderHandler;
 import mc.sayda.twilight_lib.cosmetics.AmbientEffectHandler;
@@ -52,6 +53,7 @@ public class TwilightLibClient {
             EntityModelLayerRegistry.register(PlayerRigModel.LAYER_LOCATION, PlayerRigModel::createBodyLayer);
             EntityModelLayerRegistry.register(ChestArmorModel.LAYER_LOCATION, ChestArmorModel::createBodyLayer);
             EntityModelLayerRegistry.register(MermaidTailModel.ARMOR_LAYER_LOCATION, MermaidTailModel::createArmorLayer);
+            EntityModelLayerRegistry.register(SirenModel.ARMOR_LAYER_LOCATION, SirenModel::createArmorLayer);
         }
 
         AddonInit.registerAddons();

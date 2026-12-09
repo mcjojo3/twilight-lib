@@ -58,6 +58,9 @@ public class AddonLogicalInit {
         register("mermaid_tail", Set.of("creraces"), Set.of(BodyPart.RIGHT_LEG, BodyPart.LEFT_LEG,
                 BodyPart.LEFT_PANTS, BodyPart.RIGHT_PANTS, BodyPart.LEGGINGS_ARMOR, BodyPart.BOOTS_ARMOR));
 
+        // Siren replaces the whole body
+        register("siren_body", Set.of("creraces"), Set.of(BodyPart.LEGGINGS_ARMOR, BodyPart.BOOTS_ARMOR));
+
         registerKitsune();
     }
 

@@ -18,6 +18,7 @@ import mc.sayda.twilight_lib.client.model.addon.MermaidTailModel;
 import mc.sayda.twilight_lib.client.model.addon.NymphModel;
 import mc.sayda.twilight_lib.client.model.addon.OpaqueModel;
 import mc.sayda.twilight_lib.client.model.addon.ShortTorsoModel;
+import mc.sayda.twilight_lib.client.model.addon.SirenModel;
 import mc.sayda.twilight_lib.client.model.addon.SuccubusWingsModel;
 import mc.sayda.twilight_lib.client.model.addon.TeemoHatModel;
 import mc.sayda.twilight_lib.client.model.addon.TiaraModel;
@@ -111,6 +112,11 @@ public class AddonInit {
                 false, false, false, false, CRERACES,
                 Set.of(BodyPart.RIGHT_LEG, BodyPart.LEFT_LEG, BodyPart.LEFT_PANTS, BodyPart.RIGHT_PANTS,
                         BodyPart.LEGGINGS_ARMOR, BodyPart.BOOTS_ARMOR));
+
+        // Replaces the whole player and has its own chest. The tail draws leggings and boots like the mermaid's
+        AddonRegistry.registerAddon("siren_body", SirenModel.LAYER_LOCATION, SirenModel::createBodyLayer,
+                SirenModel::new, texture("siren_body"), false, false, true, false, CRERACES,
+                Set.of(BodyPart.LEGGINGS_ARMOR, BodyPart.BOOTS_ARMOR), Set.of("chest"));
 
         // 10 pixel tall body drawn with the player's skin
         AddonRegistry.registerAddon("short_torso", ShortTorsoModel.LAYER_LOCATION, ShortTorsoModel::createBodyLayer,

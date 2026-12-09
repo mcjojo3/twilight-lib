@@ -34,6 +34,14 @@ public interface IAddon {
         return Optional.empty();
     }
 
+    /**
+     * Glow mask, same size as the texture. Dark pixels glow in the dark like spider
+     * eyes; empty means nothing glows.
+     */
+    default Optional<ResourceLocation> getGlowMask() {
+        return Optional.empty();
+    }
+
     /** Draw with the player's skin instead of {@link #getTexture()}. */
     default boolean usePlayerSkin() {
         return false;
@@ -55,6 +63,11 @@ public interface IAddon {
 
     /** Player model parts to hide while this addon is worn. */
     default Set<BodyPart> getHiddenBodyParts() {
+        return Set.of();
+    }
+
+    /** Ids of other addons not drawn while this one is worn. Bare ids mean twilight_lib:. */
+    default Set<String> getHiddenAddons() {
         return Set.of();
     }
 

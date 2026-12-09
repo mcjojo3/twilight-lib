@@ -9,17 +9,23 @@ import mc.sayda.twilight_lib.api.addon.AddonTintOverride;
 import mc.sayda.twilight_lib.api.addon.IAddon;
 import mc.sayda.twilight_lib.capabilities.DataUtils;
 import mc.sayda.twilight_lib.client.model.IAddonModel;
+import mc.sayda.twilight_lib.client.model.addon.BaseAddonModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestArmorModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestModel;
 import mc.sayda.twilight_lib.client.model.addon.MermaidTailModel;
+import mc.sayda.twilight_lib.client.model.addon.SirenModel;
+import mc.sayda.twilight_lib.client.model.addon.TailArmorModel;
 import mc.sayda.twilight_lib.client.tint.TintTextureCompositor;
 import mc.sayda.twilight_lib.config.TwilightConfig;
 import mc.sayda.twilight_lib.cosmetics.ModRequirement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.Model;
 import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
@@ -44,10 +50,13 @@ import org.slf4j.Logger;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -90,13 +99,21 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                         .map(IAddon::forceAllTranslucent)
                         .orElse(false));
 
+        // Addons can hide other addons, like a body with its own chest hiding the chest addon
+        Set<ResourceLocation> hiddenAddons = new HashSet<>();
         for (String addonIdString : addons.getActiveAddons()) {
             if (addonIdString == null)
                 continue;
-            ResourceLocation parsedId = ResourceLocation.tryParse(addonIdString);
-            ResourceLocation addonId = parsedId == null || parsedId.getNamespace().equals("minecraft")
-                    ? ResourceLocation.fromNamespaceAndPath("twilight_lib", addonIdString.toLowerCase())
-                    : parsedId;
+            AddonRegistry.getInstance().get(resolveAddonId(addonIdString))
+                    .filter(addon -> ModRequirement.shouldLoad(addon.getRequiredModIds()))
+                    .ifPresent(addon -> addon.getHiddenAddons()
+                            .forEach(hidden -> hiddenAddons.add(resolveAddonId(hidden))));
+        }
+
+        for (String addonIdString : addons.getActiveAddons()) {
+            if (addonIdString == null)
+                continue;
+            ResourceLocation addonId = resolveAddonId(addonIdString);
 
             var addonOptional = AddonRegistry.getInstance().get(addonId);
             if (addonOptional.isEmpty() && TwilightConfig.VERBOSE_LOGGING.get()) {
@@ -108,31 +125,20 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                 if (!ModRequirement.shouldLoad(addon.getRequiredModIds())) {
                     return;
                 }
+                if (hiddenAddons.contains(addonId)) {
+                    return;
+                }
 
                 var addonModel = getOrBakeModel(addonId, addon);
 
-                // Chest addons can be hidden under armor, depending on config
-                if (addonModel instanceof ChestModel<?>) {
-                    ItemStack chestArmor = player.getItemBySlot(EquipmentSlot.CHEST);
-                    if (!chestArmor.isEmpty()) {
-                        // Armor without a texture in the usual place, and non-armor items like the elytra,
-                        // count as custom
-                        boolean customArmor = true;
-                        if (chestArmor.getItem() instanceof ArmorItem armorItem) {
-                            var layers = armorItem.getMaterial().value().layers();
-                            if (!layers.isEmpty()) {
-                                ResourceLocation armorTexture = layers.get(0).texture(false);
-                                customArmor = Minecraft.getInstance().getResourceManager().getResource(armorTexture).isEmpty();
-                            }
-                        }
-
-                        boolean hideAddon = customArmor
-                                ? TwilightConfig.HIDE_CHEST_IN_CUSTOM_ARMOR.get()
-                                : TwilightConfig.HIDE_CHEST_IN_ARMOR.get();
-                        if (hideAddon) {
-                            return;
-                        }
-                    }
+                // Chests, including the siren's built-in one, can be hidden under armor depending on config
+                boolean hasChest = addonModel instanceof ChestModel<?> || addonModel instanceof SirenModel<?>;
+                boolean chestHidden = hasChest && isChestHiddenByArmor(player);
+                if (chestHidden && addonModel instanceof ChestModel<?>) {
+                    return;
+                }
+                if (addonModel instanceof SirenModel<?> siren) {
+                    siren.setChestVisible(!chestHidden);
                 }
 
                 // Follow the player's pose
@@ -206,49 +212,101 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                     entityModel.renderToBuffer(poseStack, finalConsumer, packedLight, overlay,
                             FastColor.ARGB32.colorFromFloat(1.0F, 1.0F, 1.0F, 1.0F));
 
-                    // Draw the worn chestplate over chest addons
-                    if (addonModel instanceof ChestModel<?>) {
-                        ItemStack chestArmor = player.getItemBySlot(EquipmentSlot.CHEST);
-                        if (!chestArmor.isEmpty() && chestArmor.getItem() instanceof ArmorItem armorItem) {
-                            try {
-                                ChestArmorModel<Entity> chestArmorModel = getOrBakeChestArmorModel();
-                                chestArmorModel.getBody().ifPresent(part -> copyModelPart(playerModel.body, part));
-                                chestArmorModel.setupAnim(player, limbSwing, limbSwingAmount, ageInTicks,
-                                        netHeadYaw, headPitch);
-
-                                var layers = armorItem.getMaterial().value().layers();
-                                if (!layers.isEmpty()) {
-                                    // Base layer, outer (layer_1) texture
-                                    ResourceLocation armorTexture = layers.get(0).texture(false);
-                                    if (Minecraft.getInstance().getResourceManager().getResource(armorTexture).isEmpty()) {
-                                        return;
-                                    }
-
-                                    @SuppressWarnings("null")
-                                    RenderType armorRenderType = RenderType.entityCutoutNoCull(armorTexture);
-                                    @SuppressWarnings("null")
-                                    VertexConsumer armorVertexConsumer = buffer.getBuffer(armorRenderType);
-                                    chestArmorModel.renderToBuffer(poseStack, armorVertexConsumer, packedLight,
-                                            OverlayTexture.NO_OVERLAY,
-                                            FastColor.ARGB32.colorFromFloat(1.0F, 1.0F, 1.0F, 1.0F));
-                                }
-                            } catch (Exception e) {
-                                LOGGER.warn("How did I?! Uuuughh! Failed to render armor overlay for {}, skipping",
-                                        chestArmor.getItem(), e);
-                            }
+                    // Glowing parts are drawn again full-bright and additive on top, like spider eyes
+                    Optional<ResourceLocation> glowMask = addon.getGlowMask();
+                    if (glowMask.isPresent()) {
+                        ResourceLocation glowTexture = TintTextureCompositor.getOrCreateGlow(textureToUse,
+                                glowMask.get(), masked ? maskTexture.get() : null, tintColor);
+                        if (glowTexture != null) {
+                            // Additive blending ignores alpha, so translucency dims the color instead
+                            float glowRed = (masked ? 1.0F : tintRed) * targetAlpha;
+                            float glowGreen = (masked ? 1.0F : tintGreen) * targetAlpha;
+                            float glowBlue = (masked ? 1.0F : tintBlue) * targetAlpha;
+                            entityModel.renderToBuffer(poseStack, buffer.getBuffer(AddonRenderTypes.glow(glowTexture)),
+                                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
+                                    FastColor.ARGB32.colorFromFloat(1.0F, glowRed, glowGreen, glowBlue));
                         }
                     }
 
-                    // The mermaid tail draws its own leggings and boots
-                    if (addonModel instanceof MermaidTailModel<?>) {
-                        renderMermaidTailArmor(poseStack, buffer, packedLight, player, playerModel, limbSwing,
+                    // Draw the worn chestplate over the chest
+                    if (hasChest && !chestHidden) {
+                        renderChestArmor(poseStack, buffer, packedLight, player, playerModel, limbSwing,
                                 limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+                    }
+
+                    // Tails draw their own leggings and boots
+                    if (addonModel instanceof MermaidTailModel<?>) {
+                        renderTailArmor(getOrBakeTailArmorModel(MermaidTailModel.ARMOR_LAYER_LOCATION,
+                                MermaidTailModel<Entity>::new), poseStack, buffer, packedLight, player, playerModel,
+                                limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+                    } else if (addonModel instanceof SirenModel<?>) {
+                        renderTailArmor(getOrBakeTailArmorModel(SirenModel.ARMOR_LAYER_LOCATION,
+                                SirenModel<Entity>::new), poseStack, buffer, packedLight, player, playerModel,
+                                limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
                     }
                 } finally {
                     visibilityState.forEach((part, visible) -> part.visible = visible);
                 }
             });
         }
+    }
+
+    /** Whether the config hides chests under the worn chestplate. */
+    private static boolean isChestHiddenByArmor(AbstractClientPlayer player) {
+        ItemStack chestArmor = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (chestArmor.isEmpty()) {
+            return false;
+        }
+        // Armor without a texture in the usual place, and non-armor items like the elytra, count as custom
+        boolean customArmor = true;
+        if (chestArmor.getItem() instanceof ArmorItem armorItem) {
+            var layers = armorItem.getMaterial().value().layers();
+            if (!layers.isEmpty()) {
+                ResourceLocation armorTexture = layers.get(0).texture(false);
+                customArmor = Minecraft.getInstance().getResourceManager().getResource(armorTexture).isEmpty();
+            }
+        }
+        return customArmor ? TwilightConfig.HIDE_CHEST_IN_CUSTOM_ARMOR.get() : TwilightConfig.HIDE_CHEST_IN_ARMOR.get();
+    }
+
+    /** Draws the worn chestplate over a chest, so it doesn't poke through. */
+    private void renderChestArmor(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
+            AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> playerModel, float limbSwing,
+            float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
+        ItemStack chestArmor = player.getItemBySlot(EquipmentSlot.CHEST);
+        if (!(chestArmor.getItem() instanceof ArmorItem armorItem)) {
+            return;
+        }
+        try {
+            var layers = armorItem.getMaterial().value().layers();
+            if (layers.isEmpty()) {
+                return;
+            }
+            // Base layer, outer (layer_1) texture
+            ResourceLocation armorTexture = layers.get(0).texture(false);
+            if (Minecraft.getInstance().getResourceManager().getResource(armorTexture).isEmpty()) {
+                return;
+            }
+
+            ChestArmorModel<Entity> chestArmorModel = getOrBakeChestArmorModel();
+            chestArmorModel.getBody().ifPresent(part -> copyModelPart(playerModel.body, part));
+            chestArmorModel.setupAnim(player, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
+
+            @SuppressWarnings("null")
+            VertexConsumer armorVertexConsumer = buffer.getBuffer(RenderType.entityCutoutNoCull(armorTexture));
+            chestArmorModel.renderToBuffer(poseStack, armorVertexConsumer, packedLight, OverlayTexture.NO_OVERLAY,
+                    FastColor.ARGB32.colorFromFloat(1.0F, 1.0F, 1.0F, 1.0F));
+        } catch (Exception e) {
+            LOGGER.warn("How did I?! Uuuughh! Failed to render armor overlay for {}, skipping", chestArmor.getItem(), e);
+        }
+    }
+
+    /** Bare and minecraft: ids mean twilight_lib:. */
+    private static ResourceLocation resolveAddonId(String id) {
+        ResourceLocation parsedId = ResourceLocation.tryParse(id);
+        return parsedId == null || parsedId.getNamespace().equals("minecraft")
+                ? ResourceLocation.fromNamespaceAndPath("twilight_lib", id.toLowerCase())
+                : parsedId;
     }
 
     private IAddonModel getOrBakeModel(ResourceLocation addonId, IAddon addon) {
@@ -269,18 +327,17 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
     }
 
     @SuppressWarnings("unchecked")
-    private MermaidTailModel<Entity> getOrBakeMermaidTailArmorModel() {
-        return (MermaidTailModel<Entity>) bakedModels.computeIfAbsent("__mermaid_tail_armor_internal__", id -> {
-            var context = Minecraft.getInstance().getEntityModels();
-            var modelPart = context.bakeLayer(MermaidTailModel.ARMOR_LAYER_LOCATION);
-            return new MermaidTailModel<Entity>(modelPart);
-        });
+    private <M extends BaseAddonModel<Entity> & TailArmorModel> M getOrBakeTailArmorModel(
+            ModelLayerLocation location, Function<ModelPart, M> factory) {
+        return (M) bakedModels.computeIfAbsent("__tail_armor_" + location + "__",
+                id -> factory.apply(Minecraft.getInstance().getEntityModels().bakeLayer(location)));
     }
 
-    /** Draws leggings on the mermaid tail and boots on its fin, without the addon tint. */
-    private void renderMermaidTailArmor(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
-            AbstractClientPlayer player, PlayerModel<AbstractClientPlayer> playerModel, float limbSwing,
-            float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
+    /** Draws leggings on a tail and boots on its fin, without the addon tint. */
+    private <M extends BaseAddonModel<Entity> & TailArmorModel> void renderTailArmor(M armorModel,
+            PoseStack poseStack, MultiBufferSource buffer, int packedLight, AbstractClientPlayer player,
+            PlayerModel<AbstractClientPlayer> playerModel, float limbSwing, float limbSwingAmount, float ageInTicks,
+            float netHeadYaw, float headPitch) {
         ItemStack leggings = player.getItemBySlot(EquipmentSlot.LEGS);
         ItemStack boots = player.getItemBySlot(EquipmentSlot.FEET);
         boolean hasLeggings = isArmorFor(leggings, EquipmentSlot.LEGS);
@@ -289,7 +346,6 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
             return;
         }
 
-        MermaidTailModel<Entity> armorModel = getOrBakeMermaidTailArmorModel();
         armorModel.getBody().ifPresent(part -> copyModelPart(playerModel.body, part));
         armorModel.getRightLeg().ifPresent(part -> copyModelPart(playerModel.rightLeg, part));
         armorModel.getLeftLeg().ifPresent(part -> copyModelPart(playerModel.leftLeg, part));
@@ -305,7 +361,7 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
                 renderTailArmorPiece(poseStack, buffer, packedLight, armorModel, boots, false);
             }
         } catch (Exception e) {
-            LOGGER.warn("How did I?! Uuuughh! Failed to render mermaid tail armor, skipping", e);
+            LOGGER.warn("How did I?! Uuuughh! Failed to render tail armor, skipping", e);
         } finally {
             armorModel.setArmorPieceVisibility(true, true);
         }
@@ -318,7 +374,7 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
     /** Draws one armor item on the tail: each material layer (dyed if dyeable), its trim, then the glint. */
     @SuppressWarnings("null")
     private void renderTailArmorPiece(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
-            MermaidTailModel<Entity> model, ItemStack stack, boolean innerLayer) {
+            Model model, ItemStack stack, boolean innerLayer) {
         ArmorItem armorItem = (ArmorItem) stack.getItem();
         int dyeColor = stack.is(ItemTags.DYEABLE)
                 ? DyedItemColor.getOrDefault(stack, DyedItemColor.LEATHER_COLOR)
@@ -354,7 +410,7 @@ public class PlayerAddonLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
     /** Draws an armor trim from the trim atlas, like vanilla. */
     @SuppressWarnings("null")
     private void renderTailTrim(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
-            MermaidTailModel<Entity> model, Holder<ArmorMaterial> material, ArmorTrim trim, boolean innerLayer) {
+            Model model, Holder<ArmorMaterial> material, ArmorTrim trim, boolean innerLayer) {
         TextureAtlasSprite sprite = Minecraft.getInstance().getModelManager().getAtlas(Sheets.ARMOR_TRIMS_SHEET)
                 .getSprite(innerLayer ? trim.innerTexture(material) : trim.outerTexture(material));
         VertexConsumer consumer = sprite.wrap(buffer.getBuffer(Sheets.armorTrimsSheet(trim.pattern().value().decal())));

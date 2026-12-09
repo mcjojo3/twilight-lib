@@ -28,6 +28,7 @@ public record AddonModelInfo(
         boolean forceAllTranslucent,
         Set<String> modTags,
         Set<BodyPart> hiddenBodyParts,
+        Set<String> hiddenAddons,
         Optional<ResourceLocation> maskTexture) implements IAddon {
 
     @Override
@@ -70,6 +71,11 @@ public record AddonModelInfo(
     }
 
     @Override
+    public Optional<ResourceLocation> getGlowMask() {
+        return usePlayerSkin ? Optional.empty() : TintTextureCompositor.resolveGlowMask(texture);
+    }
+
+    @Override
     public boolean usePlayerSkin() {
         return usePlayerSkin;
     }
@@ -92,6 +98,11 @@ public record AddonModelInfo(
     @Override
     public Set<BodyPart> getHiddenBodyParts() {
         return hiddenBodyParts;
+    }
+
+    @Override
+    public Set<String> getHiddenAddons() {
+        return hiddenAddons;
     }
 
     @Override

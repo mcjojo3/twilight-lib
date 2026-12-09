@@ -25,7 +25,7 @@ import java.util.EnumSet;
  * Texture: hip front on rows 4-9, one row per slice below it, fin at (32, 0).
  */
 @SuppressWarnings("null")
-public class MermaidTailModel<T extends Entity> extends BaseAddonModel<T> {
+public class MermaidTailModel<T extends Entity> extends BaseAddonModel<T> implements TailArmorModel {
     public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
             new ResourceLocation(TwilightLib.MODID, "mermaid_tail"), "main");
     public static final ModelLayerLocation ARMOR_LAYER_LOCATION = new ModelLayerLocation(
@@ -60,10 +60,12 @@ public class MermaidTailModel<T extends Entity> extends BaseAddonModel<T> {
 
     private static final float WAIST_INFLATE = 0.1F;
 
-    private static final float FLUKE_WIDTH = 6.0F;
-    private static final float FLUKE_LENGTH = 10.0F;
+    private static final float FLUKE_WIDTH = 10.0F;
+    private static final float FLUKE_LENGTH = 15.0F; // mermaids get bigger fins than sirens
     private static final float FLUKE_SPREAD = 0.8F;
     private static final float FLUKE_TWIST = 0.12F; // stops the lobes z-fighting where they cross
+    // Turns the one-sided lobes over so their lit side faces up when the tail lies on the ground
+    private static final float FLUKE_FLIP = Mth.PI;
 
     private static final float WAIST_ARMOR_INFLATE = 0.5F;
     private static final float TAIL_ARMOR_INFLATE = 0.4F;
@@ -193,9 +195,9 @@ public class MermaidTailModel<T extends Entity> extends BaseAddonModel<T> {
         PartDefinition fluke = parent.addOrReplaceChild("Fluke", CubeListBuilder.create(),
                 PartPose.offset(0.0F, 1.0F, 0.0F));
         fluke.addOrReplaceChild("FlukeRight", armor ? flukeArmorLobe(false) : flukeLobe(false),
-                PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 0.0F, FLUKE_TWIST, FLUKE_SPREAD));
+                PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 0.0F, FLUKE_FLIP + FLUKE_TWIST, FLUKE_SPREAD));
         fluke.addOrReplaceChild("FlukeLeft", armor ? flukeArmorLobe(true) : flukeLobe(true),
-                PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 0.0F, -FLUKE_TWIST, -FLUKE_SPREAD));
+                PartPose.offsetAndRotation(0.0F, 0.0F, 0.0F, 0.0F, FLUKE_FLIP - FLUKE_TWIST, -FLUKE_SPREAD));
 
         return LayerDefinition.create(mesh, 64, armor ? 32 : 64);
     }
@@ -276,7 +278,7 @@ public class MermaidTailModel<T extends Entity> extends BaseAddonModel<T> {
                 .addBox(-2.0F, originY, -2.0F, 4.0F, 6.0F, 4.0F, new CubeDeformation(growX, growY, growZ));
     }
 
-    /** Picks which armor piece the armor layer draws. Reset with (true, true). */
+    @Override
     public void setArmorPieceVisibility(boolean leggings, boolean boots) {
         waist.visible = leggings;
         // skipDraw still draws children, so the boot slices can show on their own

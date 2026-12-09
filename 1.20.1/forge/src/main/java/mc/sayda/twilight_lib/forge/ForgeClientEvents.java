@@ -6,6 +6,7 @@ import mc.sayda.twilight_lib.addon.AddonRegistry;
 import mc.sayda.twilight_lib.client.model.PlayerRigModel;
 import mc.sayda.twilight_lib.client.model.addon.ChestArmorModel;
 import mc.sayda.twilight_lib.client.model.addon.MermaidTailModel;
+import mc.sayda.twilight_lib.client.model.addon.SirenModel;
 import mc.sayda.twilight_lib.client.renderer.CustomFoxRenderer;
 import mc.sayda.twilight_lib.entity.ModEntities;
 import net.minecraftforge.api.distmarker.Dist;
@@ -29,6 +30,7 @@ public class ForgeClientEvents {
         event.registerLayerDefinition(PlayerRigModel.LAYER_LOCATION, PlayerRigModel::createBodyLayer);
         event.registerLayerDefinition(ChestArmorModel.LAYER_LOCATION, ChestArmorModel::createBodyLayer);
         event.registerLayerDefinition(MermaidTailModel.ARMOR_LAYER_LOCATION, MermaidTailModel::createArmorLayer);
+        event.registerLayerDefinition(SirenModel.ARMOR_LAYER_LOCATION, SirenModel::createArmorLayer);
 
         AddonRegistry.getAllRegisteredAddons().forEach(addon -> {
             try {

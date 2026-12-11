@@ -1,8 +1,9 @@
 {
   "pack": {
     "description": {
-      "text": "${mod_id} resources"
+      "text": "Twilight Lib resources"
     },
-    "pack_format": 48
+    "pack_format": 34,
+    "supported_formats": [34, 48]
   }
 }

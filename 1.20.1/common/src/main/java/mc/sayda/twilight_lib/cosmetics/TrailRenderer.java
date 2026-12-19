@@ -10,6 +10,7 @@ import mc.sayda.twilight_lib.supporter.SupporterData;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -30,6 +31,8 @@ public class TrailRenderer {
     private static final Random RANDOM = new Random();
     private static int tickCounter = 0;
     private static final double MOVEMENT_EPSILON = 0.001;
+    // A full-size player's eyes, standing
+    private static final double STANDING_EYE_HEIGHT = 1.62;
 
     // Position-based speed works for remote players too, unlike getDeltaMovement()
     private static final Map<UUID, Vec3> lastPositions = new ConcurrentHashMap<>();
@@ -212,15 +215,20 @@ public class TrailRenderer {
                         footZ, dirX, 0, dirZ);
             }
         } else {
+            // Measured standing, so crouching or swimming doesn't move the trail
+            double scale = trailType.scalesWithHeight()
+                    ? player.getEyeHeight(Pose.STANDING) / STANDING_EYE_HEIGHT
+                    : 1.0;
+            double spread = TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get() * scale;
             for (int i = 0; i < trailType.getParticleCount(); i++) {
-                double offsetX = (RANDOM.nextDouble() - 0.5) * TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
-                double offsetZ = (RANDOM.nextDouble() - 0.5) * TwilightConfig.TRAIL_SPREAD_HORIZONTAL.get();
+                double offsetX = (RANDOM.nextDouble() - 0.5) * spread;
+                double offsetZ = (RANDOM.nextDouble() - 0.5) * spread;
                 double randomY = RANDOM.nextDouble() * TwilightConfig.TRAIL_SPREAD_VERTICAL.get();
 
                 player.level().addParticle(
                         particleType,
                         pos.x + offsetX,
-                        pos.y + offsetY + randomY,
+                        pos.y + (offsetY + randomY) * scale,
                         pos.z + offsetZ,
                         0, 0, 0);
             }

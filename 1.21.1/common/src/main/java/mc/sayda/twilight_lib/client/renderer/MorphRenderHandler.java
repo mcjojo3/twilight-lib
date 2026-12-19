@@ -186,6 +186,9 @@ public class MorphRenderHandler {
             if (!mainHandItem.isEmpty())
                 fox.setItemSlot(EquipmentSlot.MAINHAND, mainHandItem);
 
+            // Riding anything (minecart, boat, horse) plays the fox sit pose
+            fox.setSitting(player.isPassenger() && player.getPose() != Pose.SLEEPING);
+
             if (fox instanceof CustomFoxEntity customFox) {
                 customFox.setForceSleeping(player.getPose() == Pose.SLEEPING);
                 customFox.setTint(morphCap.getTint());
@@ -205,7 +208,7 @@ public class MorphRenderHandler {
         double yOffset = 0.0;
         if (proxy instanceof Fox) {
             boolean isSleeping = player.getPose() == Pose.SLEEPING;
-            boolean shouldSit = player.isPassenger() && player.getDeltaMovement().lengthSqr() < 0.01;
+            boolean shouldSit = ((Fox) proxy).isSitting();
 
             if (shouldSit)
                 yOffset = 0.55;

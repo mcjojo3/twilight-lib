@@ -17,7 +17,7 @@ public enum TrailType {
     RATVENOM("ratvenom", ModParticles.RATVENOM::get, 3, TrailSpawnMode.MOVEMENT, Set.of()),
     SPARKLES("sparkles", () -> ParticleTypes.WAX_ON, 3, TrailSpawnMode.MOVEMENT, Set.of()),
     CHERRY_BLOSSOM("cherry_blossom", () -> ParticleTypes.CHERRY_LEAVES, 2, TrailSpawnMode.MOVEMENT, Set.of()),
-    TWILIGHT("twilight", () -> ParticleTypes.PORTAL, 2, TrailSpawnMode.MOVEMENT, Set.of()),
+    TWILIGHT("twilight", () -> ParticleTypes.PORTAL, 2, TrailSpawnMode.MOVEMENT, Set.of(), true),
     STARS("stars", () -> ParticleTypes.END_ROD, 1, TrailSpawnMode.MOVEMENT, Set.of()),
     ASH("ash", () -> ParticleTypes.ASH, 6, TrailSpawnMode.MOVEMENT, Set.of()),
     WHITE_ASH("white_ash", () -> ParticleTypes.WHITE_ASH, 7, TrailSpawnMode.MOVEMENT, Set.of()),
@@ -31,6 +31,7 @@ public enum TrailType {
     private final int particleCount;
     private final TrailSpawnMode spawnMode;
     private final Set<String> modTags; // Required mod IDs (empty = always load)
+    private final boolean scalesWithHeight;
 
     private static final Map<String, TrailType> ID_CACHE = new HashMap<>();
 
@@ -43,11 +44,17 @@ public enum TrailType {
 
     TrailType(String id, Supplier<ParticleOptions> particleType, int particleCount, TrailSpawnMode spawnMode,
             Set<String> modTags) {
+        this(id, particleType, particleCount, spawnMode, modTags, false);
+    }
+
+    TrailType(String id, Supplier<ParticleOptions> particleType, int particleCount, TrailSpawnMode spawnMode,
+            Set<String> modTags, boolean scalesWithHeight) {
         this.id = id;
         this.particleType = particleType;
         this.particleCount = particleCount;
         this.spawnMode = spawnMode;
         this.modTags = modTags;
+        this.scalesWithHeight = scalesWithHeight;
     }
 
     public String getId() {
@@ -81,6 +88,14 @@ public enum TrailType {
     @Deprecated
     public boolean isFootprint() {
         return spawnMode == TrailSpawnMode.FOOTPRINT;
+    }
+
+    /**
+     * Whether the trail's height and spread follow the player's size, so it comes from the same part
+     * of the body on a small or tall player. Otherwise it is the same size for everyone.
+     */
+    public boolean scalesWithHeight() {
+        return scalesWithHeight;
     }
 
     /** Mod ids this trail needs; empty means it's always available. */
